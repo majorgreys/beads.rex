@@ -1,0 +1,22 @@
+ New issue
+────────────────────────────────────────
+ Title   Hang the door
+
+ Type    ▏task▕ bug  feature  chore …
+
+ Prio     P0  P1 ▏P2▕ P3  P4
+
+ Parent  demo-e1  Build the …  (⌫ none)
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────
+ ↩ create · esc cancel · tab next field

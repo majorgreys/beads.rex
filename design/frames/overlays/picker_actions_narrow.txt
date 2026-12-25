@@ -1,0 +1,22 @@
+ demo · Open ▾                  6 ready
+────────────────────────────────────────
+ ▾ ● e1  Build the garden shed       P1
+   ├ ◐ .2  Pour the slab             P1
+   ├ ○ .3 ! Frame the walls          P2
+   └ ● .4  Fit the roof              P2
+ ┌ Actions · demo-c2 ───────────┐    P2
+ │ ▸ a  Claim                   │    P2
+ │   s  Set the status          │    P2
+ │   p  Set the priority        │    P3
+ │   x  Close                   │    P1
+ │   n  New issue               │o…  P2
+ │   y  Copy the ID             │    P2
+ │   t  show as list            │    P3
+ └──────────────────────────────┘    P4
+▌▾ └ ○ c2  Loop two                  P4
+
+
+
+
+────────────────────────────────────────
+ ↩ accept · esc cancel

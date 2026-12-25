@@ -1,0 +1,56 @@
+[
+  {
+    "id": "demo-w0z",
+    "title": "Choose the door",
+    "description": "Oak or pine.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "feature",
+    "assignee": "sam",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 2,
+    "design": "A stable door.\n\nTwo halves.",
+    "acceptance_criteria": "It shuts.",
+    "notes": "Ask the \u001b]8;;x\u0007yard.",
+    "dependencies": [
+      {
+        "id": "demo-e1.2",
+        "title": "Pour the slab",
+        "description": "Mix on site.\nLevel it before noon.",
+        "status": "in_progress",
+        "priority": 1,
+        "issue_type": "task",
+        "assignee": "alex",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "updated_at": "2026-12-02T10:00:00Z",
+        "labels": [
+          "concrete",
+          "outdoor"
+        ],
+        "dependency_type": "blocks"
+      }
+    ],
+    "revision": "-7041357500493006214",
+    "comments": [
+      {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "issue_id": "demo-w0z",
+        "author": "sam",
+        "text": "Pine is cheaper.",
+        "created_at": "2026-12-01T10:00:00Z"
+      },
+      {
+        "id": "00000000-0000-0000-0000-000000000002",
+        "issue_id": "demo-w0z",
+        "author": "al\u202eex",
+        "text": "Oak lasts.\nGet oak.",
+        "created_at": "2026-12-02T10:00:00Z"
+      }
+    ]
+  }
+]

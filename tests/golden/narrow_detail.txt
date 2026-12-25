@@ -1,0 +1,22 @@
+ ‹ back                        demo-w0z
+────────────────────────────────────────
+ ○ open · feature · P1
+ Choose the door
+ sam · updated 2 h ago · 2 comments
+
+ Description
+ Oak or pine.
+
+ Design
+ A stable door.
+
+ Two halves.
+
+ Acceptance
+ It shuts.
+
+ Notes
+ Ask the ]8;;xyard.
+
+────────────────────────────────────────
+ s status · x close · . more · ? help

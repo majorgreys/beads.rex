@@ -1,0 +1,20 @@
+ beads  demo   Ready ▏Open▕ All  Closed
+────────────────────────────────────────────────────────────────────────
+
+ bd was not found.
+ Looked for "bd" on the login PATH.
+ Install bd (https://github.com/gastownhall/beads), or give its full
+ path in the bd setting. Then press r.
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────
+ ↩ open · / search · n new · ? help

@@ -1,0 +1,50 @@
+{
+  "core_types": [
+    {
+      "description": "Demo task",
+      "name": "task"
+    },
+    {
+      "description": "Demo bug",
+      "name": "bug"
+    },
+    {
+      "description": "Demo feature",
+      "name": "feature"
+    },
+    {
+      "description": "Demo chore",
+      "name": "chore"
+    },
+    {
+      "description": "Demo epic",
+      "name": "epic"
+    },
+    {
+      "description": "Demo decision",
+      "name": "decision"
+    },
+    {
+      "description": "Demo spike",
+      "name": "spike"
+    },
+    {
+      "description": "Demo story",
+      "name": "story"
+    },
+    {
+      "description": "Demo milestone",
+      "name": "milestone"
+    }
+  ],
+  "custom_types": [
+    "errand"
+  ],
+  "schema_version": 1,
+  "system_types": [
+    {
+      "description": "Demo gate",
+      "name": "gate"
+    }
+  ]
+}

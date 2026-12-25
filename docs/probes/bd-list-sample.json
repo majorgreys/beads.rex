@@ -1,0 +1,79 @@
+[
+  {
+    "id": "t0-rwj",
+    "title": "Garden shed rebuild",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-12-25T03:44:35Z",
+    "created_by": "probe",
+    "updated_at": "2026-12-25T03:44:35Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "t0-rwj.1",
+    "title": "Pour the slab",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-25T03:44:36Z",
+    "created_by": "probe",
+    "updated_at": "2026-12-25T03:44:36Z",
+    "labels": [
+      "concrete"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "t0-rwj.1",
+        "depends_on_id": "t0-rwj",
+        "type": "parent-child",
+        "created_at": "2026-12-25T03:44:36Z",
+        "created_by": "probe",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 1,
+    "comment_count": 0,
+    "parent": "t0-rwj"
+  },
+  {
+    "id": "t0-rwj.2",
+    "title": "Frame the walls",
+    "description": "Stud walls at 600 centres.",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-25T03:44:36Z",
+    "created_by": "probe",
+    "updated_at": "2026-12-25T03:44:36Z",
+    "labels": [
+      "framing",
+      "timber"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "t0-rwj.2",
+        "depends_on_id": "t0-rwj.1",
+        "type": "blocks",
+        "created_at": "2026-12-25T03:44:37Z",
+        "created_by": "probe",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "t0-rwj.2",
+        "depends_on_id": "t0-rwj",
+        "type": "parent-child",
+        "created_at": "2026-12-25T03:44:36Z",
+        "created_by": "probe",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "t0-rwj"
+  }
+]

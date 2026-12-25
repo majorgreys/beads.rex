@@ -1,0 +1,1361 @@
+-- The controller of one block: what it shows, what it has asked bd for, and everything a key can do. `state` is the
+-- block's saved state, and survives a restart of the plugin: v, project, scope, view, query, focus, split, cursor (a
+-- row's key, false when its row was taken away, nil until a first row is chosen), folds, detail = { id, scroll,
+-- back }, list_top (a row's key). `cache` is the block's memory, and is built again after a restart: store, rows,
+-- inflight, pending, last_raw, fetched_at, failures, next_poll, toast, error, slow and the rest set below.
+--
+-- The painter tells the app what it drew, in cache: width (of the block), list_height, list_top_drawn,
+-- detail_height, detail_width and detail_lines. Without them the app takes a middling size.
+--
+-- bd answers later, or, from the fallback runner and for a request that bd.lua refuses, before the call that asked
+-- has returned. So a request is marked as in flight before it is sent, and an answer counts only while its mark is
+-- still the one in place.
+
+local bd = require("beads.bd")
+local detail = require("beads.detail")
+local issue = require("beads.issue")
+local keymap = require("beads.keymap")
+local keys = require("beads.keys")
+local mouse = require("beads.mouse")
+local overlays = require("beads.overlays")
+local rows = require("beads.rows")
+local store = require("beads.store")
+local text = require("beads.text")
+local views = require("beads.views")
+
+local REST_SECONDS = 0.25 -- the cursor has to stay this long on an issue before bd is asked about it
+local TOAST_SECONDS = 4
+local POLL = { focused = 5, unfocused = 15, idle = 60 } -- seconds between two lists
+local IDLE_AFTER = 300 -- seconds without a key
+local OLD_ON_FOCUS = 2 -- data older than this is read again when the block gets the focus
+local BACKOFF_FROM, BACKOFF_TO = 5, 120
+local TESTED_MAJOR, TESTED_MINOR = 1, 4
+local LIST_HEIGHT, DETAIL_HEIGHT, DETAIL_WIDTH = 20, 10, 60 -- until the painter says
+local WIDE, NARROW = 100, 60
+local STACK_FROM = 24 -- lines, as in draw.lua: below this a wide block has the detail beside the list
+
+local SCOPES = { ready = true, open = true, all = true, closed = true }
+local LISTS_ALL = { all = true, closed = true } -- the scopes that need `bd list --all`
+local VIEWS = { tree = true, list = true }
+local LAYOUTS = { side = true, below = true }
+-- A failure that says where the trouble is. One that says less does not replace it.
+local SOURCE = { not_found = true, not_project = true }
+local LOST = { timeout = true, restarted = true } -- the helper went before it answered
+local NEW = "#new" -- where a create stands among the writes in flight, which are otherwise by issue ID
+local MAY_HAVE = "the change may have been made"
+local UNSAID = "bd did not say what it did"
+
+local App = {}
+App.__index = App
+
+local function now()
+	return rex.time.monotonic()
+end
+
+-- deps, for the first call: settings (the plugin's, validated), runner (in place of the helper, as the demo has),
+-- helper (in place of beads.helper).
+function App.of(block, deps)
+	local app = block.cache.app
+	if app then
+		return app
+	end
+	deps = deps or {}
+	local settings = deps.settings or {}
+	local state, cache = block.state, block.cache
+	local is_new = state.v == nil
+	state.v = 1
+	state.scope = state.scope or settings.scope or "open"
+	state.view = state.view or settings.view or "tree"
+	state.layout = state.layout or settings.layout or "side"
+	state.query = state.query or ""
+	state.focus = state.focus or "list"
+	state.split = state.split or 0.5
+	state.folds = state.folds or {}
+	state.detail = state.detail or {}
+	state.detail.scroll = state.detail.scroll or 0
+	state.detail.back = state.detail.back or {}
+
+	cache.store = store.new()
+	cache.rows = {}
+	cache.inflight = { writes = {} } -- list, ready, blocked, show, version, context, statuses, types: a mark or nil
+	cache.pending = {} -- the write under way for an issue, by ID: what marks its row
+	cache.asked = {} -- the list row that a `show` was last asked for, by ID
+	cache.gone = {} -- what bd said of an issue outside the list that it would not show, by ID
+	cache.ours = {} -- issues we wrote to since the last list: a row of theirs that goes was taken by us
+	cache.failures = 0
+	cache.next_poll = 0
+	cache.input_at = now()
+	cache.focused = block.focused ~= false
+
+	local km, errors = keymap.build(settings.keys)
+	for _, message in ipairs(errors) do
+		if rex.log then
+			rex.log("warn", "beads.rex: " .. message)
+		end
+	end
+	app = setmetatable({
+		block = block,
+		state = state,
+		cache = cache,
+		settings = settings,
+		keymap = km,
+		is_new = is_new,
+		marks = 0,
+	}, App)
+	if deps.runner then
+		app.runner = deps.runner
+	else
+		local helper = deps.helper or require("beads.helper")
+		local slow
+		app.helper = helper
+		app.runner = function(req)
+			if helper.status() == "failed" then
+				-- The fallback: bd runs in this callback, and the keys wait for it.
+				slow = slow or bd.sync_runner(settings)
+				cache.slow = true
+				return slow(req)
+			end
+			cache.slow = nil
+			return helper.send(block, req)
+		end
+	end
+	app.client = bd.new(app.runner)
+	block.cache.app = app
+	return app
+end
+
+function App:redraw()
+	self.block:redraw()
+end
+
+-- Messages
+
+-- A line in place of the footer's hints. opts: error, hint (bd's), sticky (it stays until the next key after it was drawn).
+function App:say(message, opts)
+	opts = opts or {}
+	local cache = self.cache
+	local toast = { text = message, error = opts.error, hint = opts.hint, sticky = opts.sticky }
+	cache.toast = toast
+	if not toast.sticky then
+		self.block:after(TOAST_SECONDS, function()
+			if cache.toast == toast then
+				cache.toast = nil
+				self:redraw()
+			end
+		end)
+	end
+	self:redraw()
+end
+
+-- A write that is not sent: why, and that what was typed for it can be kept and sent again.
+local function refuse(self, why)
+	self:say(why)
+	return nil, why, "kept"
+end
+
+-- The failure of a read, for the footer and for the screens that stand in for the list.
+local function set_error(self, result)
+	local cache = self.cache
+	if cache.error and SOURCE[cache.error.kind] and not SOURCE[result.kind] then
+		return
+	end
+	-- A read given up while it waited for the helper says nothing about bd or the list on screen, and the next
+	-- poll asks again. Only a screen with nothing on it yet says so.
+	if result.kind == "queued" and cache.loaded then
+		return
+	end
+	cache.error = { kind = result.kind, message = result.message, hint = result.hint, at = now() }
+end
+
+-- Something was pressed, tapped or pasted.
+function App:input()
+	local cache = self.cache
+	cache.input_at = now()
+	-- A sticky line goes with the next key, once it has been on screen (draw.lua marks it): bd's refusal of a
+	-- write may come while a search is typed in its row or help is over it.
+	if cache.toast and cache.toast.sticky and cache.toast.seen then
+		cache.toast = nil
+	end
+end
+
+-- A key event of the block. Whether the viewer took it.
+function App:key(ev)
+	self:input()
+	-- A key may act on the cursor: a list that was scrolled away from it comes back.
+	self.cache.view_held = nil
+	local handled = keys.dispatch(self, ev)
+	self:redraw()
+	return handled
+end
+
+-- A mouse event of the block, which mouse.lua reads. Whether the viewer took it.
+function App:mouse(ev)
+	return mouse.event(self, ev)
+end
+
+-- The project
+
+local function folder(path)
+	local ok, real = pcall(rex.fs.realpath, path)
+	return ok and type(real) == "string" and real ~= "" and real or nil
+end
+
+-- { name, dir, beads_dir } from the block's options and the settings, or nil, why and what to do about it.
+local function resolve(opts, settings)
+	local name, from
+	if opts.project then
+		name = opts.project
+	elseif opts.dir then
+		from = { dir = opts.dir }
+	elseif opts.beads_dir then
+		from = { beads_dir = opts.beads_dir }
+	elseif settings.default_project then
+		name = settings.default_project
+	else
+		return nil, "no folder to look for a beads project in", "open the viewer from a pane inside a project"
+	end
+	if name then
+		from = type(settings.projects) == "table" and settings.projects[name]
+		if type(from) ~= "table" then
+			return nil, "unknown project: " .. tostring(name), "name it in the projects setting"
+		end
+	end
+	local project = { name = name }
+	for _, field in ipairs({ "dir", "beads_dir" }) do
+		local path = from[field]
+		if path ~= nil then
+			project[field] = type(path) == "string" and path ~= "" and folder(path) or nil
+			if not project[field] then
+				return nil, "no such folder: " .. tostring(path)
+			end
+		end
+	end
+	-- bd needs a folder to run in even when BEADS_DIR says where the project is.
+	project.dir = project.dir or project.beads_dir
+	if not project.dir then
+		return nil, "the project " .. tostring(name) .. " names no folder", "give it a dir or a beads_dir"
+	end
+	return project
+end
+
+-- What was chosen in another project means nothing in this one.
+local function forget(self)
+	local state = self.state
+	state.cursor, state.list_top, state.query = nil, nil, ""
+	state.folds, state.detail = {}, { scroll = 0, back = {} }
+end
+
+local function open_project(self)
+	local state, cache = self.state, self.cache
+	local project, why, hint = resolve(self.opts, self.settings)
+	-- Whether this run has a project. The saved one is not it: the options or the settings may have changed.
+	cache.resolved = project ~= nil
+	if not project then
+		cache.error = { kind = "not_project", message = why, hint = hint, at = now() }
+		self:redraw()
+		return false
+	end
+	local saved = state.project
+	if saved and saved.dir ~= project.dir then
+		forget(self)
+	elseif saved then
+		project.project_id = saved.project_id
+	end
+	state.project = project
+	cache.error = nil
+	return true
+end
+
+-- opts: the block's options (project, dir, beads_dir, scope, view, select, mode).
+function App:start(opts)
+	local state, cache = self.state, self.cache
+	if cache.started then
+		return
+	end
+	cache.started = true
+	self.opts = opts or self.block.options or {}
+	-- The options are for the block's first run; after that the saved state wins.
+	if self.is_new then
+		state.scope = SCOPES[self.opts.scope] and self.opts.scope or state.scope
+		state.view = VIEWS[self.opts.view] and self.opts.view or state.view
+		state.layout = LAYOUTS[self.opts.layout] and self.opts.layout or state.layout
+		cache.want = issue.valid_id(self.opts.select) and self.opts.select or nil
+	end
+	self.block:every(1, function()
+		self:tick()
+	end)
+	if open_project(self) then
+		self:load(true)
+	end
+end
+
+-- Reads
+
+local function mark(self)
+	self.marks = self.marks + 1
+	return self.marks
+end
+
+-- Sends a read, unless the one before it in `slot` has not answered. send(cb) asks; apply(result) gets the answer,
+-- unless the slot was given up or taken again meanwhile. Whether it was sent.
+local function read(self, slot, send, apply)
+	local inflight = self.cache.inflight
+	if inflight[slot] then
+		return false
+	end
+	local mine = mark(self)
+	inflight[slot] = mine
+	send(function(result)
+		if inflight[slot] ~= mine then
+			return
+		end
+		inflight[slot] = nil
+		apply(result)
+		self:redraw()
+	end)
+	return true
+end
+
+local function interval(self)
+	local cache = self.cache
+	local poll = type(self.settings.poll) == "table" and self.settings.poll or POLL
+	local name = "unfocused"
+	if now() - cache.input_at >= IDLE_AFTER then
+		name = "idle"
+	elseif cache.focused then
+		name = "focused"
+	end
+	local seconds = poll[name] or POLL[name]
+	if cache.failures > 0 then
+		seconds = math.max(seconds, math.min(BACKOFF_TO, BACKOFF_FROM * 2 ^ cache.failures))
+	end
+	return seconds
+end
+
+local function schedule(self)
+	self.cache.next_poll = (self.cache.polled_at or 0) + interval(self)
+end
+
+-- A read that got no answer in time: the helper was killed for it, and bd may hang for the next one too. So the
+-- polls come later, as after a list that failed. What bd refused is no reason to wait.
+local function hung(self, result)
+	if result.kind == "timeout" then
+		self.cache.failures = self.cache.failures + 1
+		set_error(self, result)
+		schedule(self)
+	end
+end
+
+-- A list, with what follows it, is being read.
+local function reading(self)
+	return self.cache.inflight.list ~= nil or self.cache.staged ~= nil
+end
+
+local function tables(list)
+	local out = {}
+	for _, row in ipairs(list) do
+		if type(row) == "table" then
+			out[#out + 1] = row
+		end
+	end
+	return out
+end
+
+-- The list could not be read: what is on screen stays, and the next try comes later.
+local function round_failed(self, result)
+	local cache = self.cache
+	cache.staged, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil
+	if result.kind == "queued" then
+		-- bd was busy with other requests and was never asked: nothing is wrong with it, so no back-off.
+		set_error(self, result)
+		cache.polled_at = now()
+		return schedule(self)
+	end
+	cache.failures = cache.failures + 1
+	set_error(self, result)
+	cache.polled_at = now()
+	schedule(self)
+end
+
+local function round_done(self)
+	local state, cache = self.state, self.cache
+	cache.failures, cache.error = 0, nil
+	cache.fetched_at, cache.polled_at = now(), now()
+	-- The list has what we wrote, or shows that it was not made: what goes from now on is others' doing.
+	cache.ours = {}
+	schedule(self)
+	-- A list says nothing about an issue it does not hold, so when the detail shows one of those it is asked for
+	-- after every list. One that is listed is asked for again when its row has changed; the first time is the
+	-- cursor's to ask.
+	local id = state.detail.id
+	local shown = state.focus == "detail" or #state.detail.back > 0 or self.settings.show_on_rest ~= false
+	if id and shown and not cache.store.by_id[id] then
+		-- Not one that bd no longer knows: that is asked for again when the user goes to it.
+		if not cache.gone[id] then
+			self:want_show(id, true)
+		end
+	elseif id and shown and cache.asked[id] then
+		self:want_show(id)
+	end
+end
+
+local function apply(self, staged)
+	local state, cache = self.state, self.cache
+	local s = cache.store
+	store.load_list(s, staged.rows)
+	store.set_ready(s, staged.ready)
+	store.set_blocked(s, staged.blocked)
+	cache.last_raw, cache.last_all, cache.staged = staged.raw, staged.all, nil
+	local first = not cache.loaded
+	cache.loaded = true
+	self:rebuild(state.cursor and cache.ours[state.cursor] or false)
+	if first and cache.want then
+		local id = cache.want
+		cache.want = nil
+		if self:select(id) then
+			self:open_detail()
+		end
+	end
+	round_done(self)
+end
+
+-- The answer to a list. sent: all, and first or manual, as the list was asked for. The same bytes as last time end
+-- it there; other bytes are kept aside until bd has also said what is ready and what is blocked.
+function App:on_list(result, sent)
+	local cache = self.cache
+	sent = sent or {}
+	if not result.ok then
+		return round_failed(self, result)
+	end
+	local all = sent.all == true
+	if all ~= (LISTS_ALL[self.state.scope] == true) then
+		-- Asked for under another scope: with the closed issues where none are wanted, or without them.
+		return self:load_list()
+	end
+	if cache.loaded and result.raw == cache.last_raw and all == cache.last_all then
+		return round_done(self)
+	end
+	local staged = { raw = result.raw, all = all, rows = result.data }
+	cache.staged = staged
+	local project, client = self.state.project, self.client
+	local function part(name)
+		return function(answer)
+			if cache.staged ~= staged then
+				return
+			elseif not answer.ok then
+				return round_failed(self, answer)
+			end
+			staged[name] = tables(answer.data)
+			if staged.ready and staged.blocked then
+				apply(self, staged)
+			end
+		end
+	end
+	read(self, "ready", function(cb)
+		client:ready(project, cb, sent)
+	end, part("ready"))
+	if cache.staged == staged then
+		read(self, "blocked", function(cb)
+			client:blocked(project, cb, sent)
+		end, part("blocked"))
+	end
+end
+
+-- Asks for the list, unless one is being read. opts: first or manual, for bd.lua's longer deadline.
+function App:load_list(opts)
+	local state = self.state
+	if not self.cache.resolved or reading(self) then
+		return false
+	end
+	local sent = { all = LISTS_ALL[state.scope] == true, first = opts and opts.first, manual = opts and opts.manual }
+	self.cache.list_all = sent.all
+	self:redraw()
+	return read(self, "list", function(cb)
+		self.client:list(state.project, sent, cb)
+	end, function(result)
+		self:on_list(result, sent)
+	end)
+end
+
+-- Gives up the list being read and asks again: what it would say may be older than what we now know.
+function App:reload(opts)
+	local cache = self.cache
+	cache.staged, cache.inflight.list, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil, nil
+	return self:load_list(opts)
+end
+
+local function older_than_tested(version)
+	local major, minor = tostring(version):match("^v?(%d+)%.(%d+)")
+	major, minor = tonumber(major), tonumber(minor)
+	return major ~= nil and (major < TESTED_MAJOR or major == TESTED_MAJOR and minor < TESTED_MINOR)
+end
+
+local function on_version(self, result)
+	local cache = self.cache
+	if not result.ok then
+		if result.kind == "not_found" then
+			set_error(self, result)
+		end
+		return hung(self, result)
+	end
+	cache.bd_version = issue.line(result.data.version)
+	if cache.bd_version and not cache.warned and older_than_tested(cache.bd_version) then
+		cache.warned = true
+		local tested = TESTED_MAJOR .. "." .. TESTED_MINOR
+		self:say(("bd %s is older than tested (%s)"):format(cache.bd_version, tested), { sticky = true })
+	end
+end
+
+local function on_context(self, result)
+	local project = self.state.project
+	if not result.ok then
+		set_error(self, result)
+		return hung(self, result)
+	end
+	self.cache.context = result.data
+	local id = issue.line(result.data.project_id)
+	if project.project_id and id and project.project_id ~= id then
+		forget(self)
+	end
+	project.project_id = id or project.project_id
+end
+
+-- Everything: bd and the project when they are not known yet, the statuses and types, and the list.
+function App:load(first)
+	local cache, client, project = self.cache, self.client, self.state.project
+	if not cache.context then
+		read(self, "version", function(cb)
+			client:version(project, cb)
+		end, function(result)
+			on_version(self, result)
+		end)
+		read(self, "context", function(cb)
+			client:context(project, cb)
+		end, function(result)
+			on_context(self, result)
+		end)
+	end
+	local function setting(name, set)
+		read(self, name, function(cb)
+			client[name](client, project, cb)
+		end, function(result)
+			if not result.ok then
+				set_error(self, result)
+				return hung(self, result)
+			end
+			set(cache.store, result.data)
+			-- A status's category decides which rows a scope holds.
+			if cache.loaded then
+				self:rebuild(false)
+			end
+		end)
+	end
+	setting("statuses", store.set_statuses)
+	setting("types", store.set_types)
+	self:reload({ first = first, manual = not first })
+end
+
+-- `r`: everything again, at once. In slow mode the helper gets another try first.
+function App:refresh()
+	if not self.cache.started then
+		return self:start()
+	end
+	if self.helper and self.helper.status() == "failed" then
+		self.helper.retry()
+	end
+	-- Without a project, look again: the folder or the setting may be there by now.
+	if not self.cache.resolved and not open_project(self) then
+		return
+	end
+	self:load(false)
+end
+
+-- How old the list on screen is, as the footer says it.
+function App:age()
+	local at = now()
+	return text.age(at - (self.cache.fetched_at or at))
+end
+
+-- Once a second, from the block's timer.
+function App:tick()
+	local cache = self.cache
+	-- The footer names the list's age, and nothing else draws a viewer that is not polling or has no answer: draw
+	-- again when the age on screen is no longer the age. Once for each time it is drawn.
+	if cache.age_shown and cache.age_shown ~= self:age() then
+		cache.age_shown = nil
+		self:redraw()
+	end
+	if not cache.resolved or self.settings.poll == false or reading(self) then
+		return
+	end
+	schedule(self)
+	if now() >= cache.next_poll then
+		self:load_list()
+	end
+end
+
+-- The block got or lost the focus.
+function App:on_focus(focused)
+	local cache = self.cache
+	cache.focused = focused and true or false
+	if not focused then
+		return
+	end
+	cache.input_at = now()
+	local old = now() - (cache.fetched_at or -math.huge) > OLD_ON_FOCUS
+	if old and self.settings.poll ~= false and cache.failures == 0 then
+		self:load_list()
+	end
+end
+
+-- Show
+
+-- What the list says of an issue that would make a `show` of it out of date.
+local function signature(row)
+	return row and (row.updated_at or "") .. "\0" .. row.comment_count or "\0not listed"
+end
+
+local function on_show(self, id, result)
+	local cache = self.cache
+	cache.showing = nil
+	if result.ok then
+		local row = result.data.id and result.data or result.data[1]
+		-- Filed under the ID it was asked for, wherever the cursor is by now. put_show takes no other issue's reply.
+		cache.gone[id] = nil
+		if store.put_show(cache.store, id, row) then
+			local at = rows.find(cache.rows, id)
+			if at and cache.rows[at].missing then
+				self:rebuild(false)
+			end
+		end
+	else
+		cache.asked[id] = nil
+		if result.kind == "refused" and not cache.store.by_id[id] then
+			cache.gone[id] = result.message
+		end
+		hung(self, result)
+	end
+	local queued = cache.show_next
+	cache.show_next = nil
+	if queued then
+		self:want_show(queued.id, queued.force)
+	end
+end
+
+-- Asks bd for the long text and the comments of an issue, when what is kept is older than its list row and that
+-- row was not asked for before. One `show` is in flight at most; the newest wish waits behind it. force: ask
+-- although it was asked before, as for an issue that no list will ever say has changed.
+function App:want_show(id, force)
+	local cache, project = self.cache, self.state.project
+	if not cache.resolved or not issue.valid_id(id) then
+		return
+	end
+	local row = cache.store.by_id[id]
+	if not force then
+		local _, fresh = store.get_show(cache.store, id)
+		-- A reply newer than the list row reads as not fresh until the next list: no reason to ask again.
+		if fresh or cache.asked[id] == signature(row) then
+			return
+		end
+	end
+	if cache.inflight.show then
+		if cache.showing ~= id then
+			cache.show_next = { id = id, force = force }
+		end
+		return
+	end
+	cache.asked[id], cache.showing = signature(row), id
+	self:redraw()
+	read(self, "show", function(cb)
+		self.client:show(project, id, cb)
+	end, function(result)
+		on_show(self, id, result)
+	end)
+end
+
+-- Rows and the selection
+
+local function index_of(self, key)
+	return key and rows.find(self.cache.rows, key) or nil
+end
+
+-- The selected row.
+function App:row()
+	return self.cache.rows[index_of(self, self.state.cursor) or 0]
+end
+
+local function first_row(list)
+	return list[rows.move(list, 0, 1)]
+end
+
+local function keep_in_view(self)
+	local state, list = self.state, self.cache.rows
+	local top = index_of(self, state.list_top) or 1
+	top = rows.window(#list, index_of(self, state.cursor), top, self.cache.list_height or LIST_HEIGHT)
+	self.cache.view_held = nil
+	state.list_top = list[top] and list[top].key or nil
+end
+
+-- The cursor has rested: say so, and ask for what only `show` has.
+local function rested(self)
+	local cache = self.cache
+	local row = self:row()
+	local id = row and row.issue and row.issue.id
+	if not id or id == cache.selected then
+		return
+	end
+	cache.selected = id
+	self.block:emit("selected", { id = id })
+	if self.settings.show_on_rest ~= false then
+		self:want_show(id)
+	end
+end
+
+-- Rex cannot take a timer back, so one that was overtaken finds that its turn is gone.
+local function rest(self)
+	local cache = self.cache
+	local turn = {}
+	cache.rest = turn
+	self.block:after(REST_SECONDS, function()
+		if cache.rest == turn then
+			cache.rest = nil
+			rested(self)
+		end
+	end)
+end
+
+-- Puts the cursor on a row. The detail goes with it, unless it is to stay where it is.
+local function set_cursor(self, key, keep_detail)
+	local state, cache = self.state, self.cache
+	local moved = state.cursor ~= key
+	state.cursor, cache.lost_line = key, nil
+	local row = self:row()
+	local id = row and row.issue and row.issue.id
+	if not keep_detail and (state.detail.id ~= id or #state.detail.back > 0) then
+		state.detail = { id = id, scroll = 0, back = {} }
+		cache.link, cache.gone = nil, {}
+	end
+	if moved then
+		rest(self)
+	end
+end
+
+-- The rows again, from the store and the state. ours: a selected row that is gone was closed or moved by us, so
+-- the cursor takes the row in its place; a row that someone else took leaves nothing selected.
+function App:rebuild(ours)
+	local state, cache = self.state, self.cache
+	local old = cache.rows
+	local new, jump =
+		views.build(cache.store, { scope = state.scope, view = state.view, folds = state.folds, query = state.query })
+	cache.rows, cache.jump = new, jump
+	local top = rows.find(old, state.list_top) or rows.find(new, state.list_top) or 1
+	local key, new_top
+	if state.cursor == nil then
+		local first = first_row(new)
+		key, new_top = first and first.key, 1
+	else
+		local was = state.cursor and rows.find(old, state.cursor)
+		key, new_top = rows.reselect(old, new, state.cursor, top, nil, ours)
+		if key == false and state.cursor then
+			-- The line of the window it was on: where the painter marks it and the next move starts.
+			cache.lost_line = was and was - top + 1 or 1
+		end
+	end
+	state.list_top = new[new_top] and new[new_top].key or nil
+	if key and key ~= state.cursor then
+		set_cursor(self, key, state.focus == "detail")
+	else
+		state.cursor = key
+	end
+	-- A box that is open is about an issue as it was.
+	overlays.revalidate(self)
+end
+
+-- After a change of what the list shows: something is selected when anything can be, and it is in view.
+local function settle(self)
+	if not self.state.cursor then
+		local first = first_row(self.cache.rows)
+		if first then
+			set_cursor(self, first.key)
+		end
+	end
+	keep_in_view(self)
+	self:redraw()
+end
+
+-- Where the cursor is among the rows; with nothing selected, where it last was.
+local function place(self)
+	local at = index_of(self, self.state.cursor)
+	if at then
+		return at, true
+	end
+	return (index_of(self, self.state.list_top) or 1) + (self.cache.lost_line or 1) - 1, false
+end
+
+local function go(self, to)
+	local row = self.cache.rows[to]
+	if row and row.selectable then
+		set_cursor(self, row.key)
+		keep_in_view(self)
+	end
+	self:redraw()
+end
+
+function App:move(delta)
+	local at, selected = place(self)
+	-- With nothing selected, the first move takes the row nearest to where the cursor was.
+	go(self, rows.move(self.cache.rows, at, selected and delta or 0))
+end
+
+function App:edge(which)
+	local list = self.cache.rows
+	if which == "first" then
+		go(self, rows.move(list, 0, 1))
+	else
+		go(self, rows.move(list, #list + 1, -1))
+	end
+end
+
+function App:page(delta)
+	local at = place(self)
+	go(self, rows.page(self.cache.rows, at, self.cache.list_height or LIST_HEIGHT, delta))
+end
+
+-- A row by its key, for a script or a tap. An ID given before the first list is selected when that has come.
+function App:select(key)
+	local cache = self.cache
+	local at = index_of(self, key)
+	if not (at and cache.rows[at].selectable) then
+		if not cache.loaded and issue.valid_id(key) then
+			cache.want = key
+			return true
+		end
+		return nil, tostring(key) .. " is not in this list"
+	end
+	go(self, at)
+	return true
+end
+
+-- true folds the selected row, or goes to its parent when there is nothing to fold; false unfolds it, or goes to
+-- its first child.
+function App:fold(folded)
+	local state, list = self.state, self.cache.rows
+	local at = index_of(self, state.cursor)
+	local row = at and list[at]
+	if not row then
+		return
+	end
+	local parent = row.issue and row.issue.parent
+	if row.kind == "run" then
+		parent = row.key:match("^#run:([^:]+):")
+		if not folded then
+			state.folds[row.key] = false
+			self:rebuild(true)
+			return settle(self)
+		end
+	elseif row.folded ~= nil and row.folded ~= folded then
+		state.folds[row.key] = folded
+		self:rebuild(true)
+		return settle(self)
+	end
+	if folded then
+		go(self, index_of(self, parent))
+	elseif list[at + 1] and list[at + 1].depth > row.depth then
+		go(self, at + 1)
+	end
+end
+
+-- Folds every parent when one is open, else unfolds them all.
+function App:fold_all()
+	local state, cache = self.state, self.cache
+	local open = false
+	for _, row in ipairs(cache.rows) do
+		open = open or row.kind ~= "run" and row.folded == false
+	end
+	for key in pairs(state.folds) do
+		if key:sub(1, 1) == "#" then
+			-- The runs of closed issues go back to what they were.
+			state.folds[key] = nil
+		end
+	end
+	for id in pairs(cache.store.children) do
+		state.folds[id] = open
+	end
+	self:rebuild(true)
+	settle(self)
+end
+
+function App:toggle_view()
+	self.state.view = self.state.view == "tree" and "list" or "tree"
+	self:rebuild(true)
+	settle(self)
+end
+
+-- The detail beside the list or below it, where the block has the room for that.
+-- Only a block that is wide and tall enough has the choice: a medium one stacks or shows one pane at a time, a
+-- short wide one splits. Elsewhere the setting stays as it is, and the viewer says why nothing moved.
+function App:can_choose_layout()
+	return self:wide() and (self.cache.height or 0) >= STACK_FROM
+end
+
+function App:toggle_layout()
+	if not self:can_choose_layout() then
+		self:say("detail below needs a " .. WIDE .. "×" .. STACK_FROM .. " block")
+		return
+	end
+	self.state.layout = self.state.layout == "below" and "side" or "below"
+	self:redraw()
+end
+
+function App:scope(name)
+	local state, cache = self.state, self.cache
+	if not SCOPES[name] then
+		return nil, "unknown scope: " .. tostring(name)
+	end
+	state.scope = name
+	self:rebuild(true)
+	settle(self)
+	-- The closed issues are not in the list that the other scopes read. A list that is being read counts as what
+	-- it was asked for; without one, the list that is loaded may hold more than the scope shows.
+	local needed = LISTS_ALL[name] == true
+	local coming = cache.staged and cache.staged.all
+	if coming == nil and cache.inflight.list then
+		coming = cache.list_all
+	end
+	if coming ~= nil and coming ~= needed or coming == nil and needed and not cache.last_all then
+		self:reload({ manual = true })
+	end
+	return true
+end
+
+-- `C`: the closed issues with the rest, or without them again.
+function App:toggle_closed()
+	local state, cache = self.state, self.cache
+	if LISTS_ALL[state.scope] then
+		self:scope(cache.scope_before or "open")
+	else
+		cache.scope_before = state.scope
+		self:scope("all")
+	end
+end
+
+function App:search(query)
+	local state, cache = self.state, self.cache
+	state.query = text.clean_line(tostring(query or ""))
+	self:rebuild(true)
+	-- A query that is an ID goes to that issue.
+	if cache.jump then
+		set_cursor(self, cache.jump)
+	end
+	settle(self)
+end
+
+function App:clear_search()
+	self:search("")
+end
+
+-- Questions, which change nothing
+
+function App:focus()
+	return self.state.focus
+end
+
+function App:query()
+	return self.state.query
+end
+
+function App:has_back()
+	return #self.state.detail.back > 0
+end
+
+function App:overlay()
+	return self.cache.overlay
+end
+
+function App:in_popup()
+	return self.opts ~= nil and self.opts.mode == "popup"
+end
+
+function App:wide()
+	return (self.cache.width or 0) >= WIDE
+end
+
+function App:narrow()
+	return self.cache.width ~= nil and self.cache.width < NARROW
+end
+
+-- The bd version that the viewer was tested with, when the project's bd is older than that; else nil.
+function App:older_bd()
+	local version = self.cache.bd_version
+	return version and older_than_tested(version) and TESTED_MAJOR .. "." .. TESTED_MINOR or nil
+end
+
+function App:closed(one)
+	return one ~= nil and store.category(self.cache.store, one.status) == "closed"
+end
+
+-- The issue with that ID and its row, when it has one. Without an ID, the issue that the keys act on: the detail's
+-- when the detail has the focus, else the selected row's. A run of closed issues is no issue.
+function App:target(id)
+	local state, cache = self.state, self.cache
+	if id == nil and state.focus ~= "detail" then
+		local row = self:row()
+		if row and row.issue then
+			return row.issue, row
+		end
+		return nil
+	end
+	id = id or state.detail.id
+	if not id then
+		return nil
+	end
+	local s = cache.store
+	local row = cache.rows[index_of(self, id) or 0]
+	local one = s.by_id[id] or s.shows[id] and s.shows[id].issue or row and row.issue
+	if not one then
+		return nil
+	end
+	return one, row
+end
+
+-- The detail
+
+-- The lines and links of the issue that the detail shows, or nil when it shows none.
+function App:detail(width)
+	local state, cache = self.state, self.cache
+	local id = state.detail.id
+	if not id then
+		return nil
+	end
+	local one = self:target(id) or { id = id }
+	return detail.build(
+		one,
+		cache.store,
+		width or cache.detail_width or DETAIL_WIDTH,
+		-- A narrow block names the issue in its header.
+		{ show_on_rest = self.settings.show_on_rest, open = state.focus == "detail", id = not self:narrow() }
+	)
+end
+
+-- Enter on a row: its detail gets the focus. A run of closed issues unfolds instead.
+function App:open_detail()
+	local state = self.state
+	local row = self:row()
+	if not row then
+		return
+	elseif row.kind == "run" then
+		return self:fold(false)
+	end
+	local id = row.issue and row.issue.id
+	if not id then
+		return
+	end
+	state.focus = "detail"
+	if state.detail.id ~= id then
+		state.detail = { id = id, scroll = 0, back = {} }
+		self.cache.link = nil
+	end
+	-- Asked for here whatever show_on_rest says.
+	self.cache.gone[id] = nil
+	self:want_show(id)
+	self.block:emit("opened", { id = id })
+	self:redraw()
+end
+
+function App:leave_detail()
+	local state = self.state
+	state.focus = "list"
+	local row = self:row()
+	local id = row and row.issue and row.issue.id
+	if state.detail.id ~= id or #state.detail.back > 0 then
+		state.detail = { id = id, scroll = 0, back = {} }
+	end
+	self.cache.link = nil
+	self:redraw()
+end
+
+function App:other_pane()
+	if self.state.focus == "detail" then
+		self:leave_detail()
+	else
+		self:open_detail()
+	end
+end
+
+function App:scroll(delta)
+	local cache, shown = self.cache, self.state.detail
+	local most = cache.detail_lines and math.max(0, cache.detail_lines - (cache.detail_height or DETAIL_HEIGHT))
+	shown.scroll = math.max(0, shown.scroll + delta)
+	if most then
+		shown.scroll = math.min(shown.scroll, most)
+	end
+	self:redraw()
+end
+
+function App:scroll_page(delta)
+	self:scroll(delta * math.max(1, (self.cache.detail_height or DETAIL_HEIGHT) - 1))
+end
+
+-- The next or the previous link of the detail, round and round, scrolled into view.
+function App:link(delta)
+	local cache, shown = self.cache, self.state.detail
+	local built = self:detail()
+	local count = built and #built.links or 0
+	if count == 0 then
+		cache.link = nil
+		return
+	end
+	local from = cache.link or (delta > 0 and 0 or 1)
+	cache.link = (from + delta - 1) % count + 1
+	local line = built.links[cache.link].line
+	local height = cache.detail_height or DETAIL_HEIGHT
+	if line <= shown.scroll then
+		shown.scroll = line - 1
+	elseif line > shown.scroll + height then
+		shown.scroll = line - height
+	end
+	self:redraw()
+end
+
+-- Enter in the detail: to the issue that the chosen link names. With no link chosen, the first one is.
+function App:follow()
+	local cache, shown = self.cache, self.state.detail
+	local built = self:detail()
+	local link = built and cache.link and built.links[cache.link]
+	if not link then
+		return self:link(1)
+	elseif not link.id then
+		-- A web link: the terminal opens those.
+		return
+	end
+	shown.back[#shown.back + 1] = shown.id
+	shown.id, shown.scroll, cache.link = link.id, 0, nil
+	cache.gone[link.id] = nil
+	self:want_show(link.id, not cache.store.by_id[link.id])
+	self.block:emit("opened", { id = link.id })
+	self:redraw()
+end
+
+function App:back()
+	local shown = self.state.detail
+	local id = table.remove(shown.back)
+	if id then
+		shown.id, shown.scroll, self.cache.link = id, 0, nil
+		self:redraw()
+	end
+end
+
+-- Boxes: a picker, a prompt, a confirm, the form for a new issue, help. overlays.lua has all of it; the one that is
+-- open is cache.overlay.
+
+-- True, or nil and why not: a box with something typed into it is not given up for another.
+function App:open_overlay(kind, opts)
+	local ok, why = overlays.open(self, kind, opts)
+	self:redraw()
+	return ok, why
+end
+
+-- The step back that Esc is: a search that was being typed is cleared with it.
+function App:close_overlay()
+	overlays.cancel(self)
+	self:redraw()
+end
+
+function App:overlay_key(ev)
+	return overlays.key(self, ev)
+end
+
+-- A paste event of the block. Whether a box took it.
+function App:paste(pasted)
+	self:input()
+	local taken = overlays.paste(self, pasted)
+	self:redraw()
+	return taken
+end
+
+-- Writes
+
+-- How each write is sent. `one` is the issue as it is on screen.
+local WRITES = {
+	claim = function(client, project, one, _, cb)
+		return client:claim(project, one.id, cb)
+	end,
+	set_status = function(client, project, one, args, cb)
+		-- bd refuses when the issue no longer has the status that we showed.
+		return client:set_status(project, one.id, args.status, one.status, cb)
+	end,
+	set_priority = function(client, project, one, args, cb)
+		return client:set_priority(project, one.id, args.priority, cb)
+	end,
+	close = function(client, project, one, args, cb)
+		return client:close(project, one.id, args.reason, cb)
+	end,
+	reopen = function(client, project, one, _, cb)
+		return client:reopen(project, one.id, cb)
+	end,
+}
+
+-- What the toast says of a write that bd made. `made` is the issue as bd gave it back.
+local SAID = {
+	claim = function(made)
+		return "claimed " .. made.id
+	end,
+	set_status = function(made)
+		return made.id .. " → " .. made.status:gsub("_", " ")
+	end,
+	set_priority = function(made)
+		return made.id .. " → P" .. made.priority
+	end,
+	close = function(made)
+		return "closed " .. made.id
+	end,
+	reopen = function(made)
+		return "reopened " .. made.id
+	end,
+	create = function(made)
+		return "created " .. made.id
+	end,
+}
+
+-- bd's answer to a write. Nothing here sends the write again: one that may have been made is said to be so, and
+-- the list is read again to see.
+local function wrote(self, id, op, result)
+	local cache = self.cache
+	local made
+	if result.ok then
+		made = issue.normalise(result.data.id and result.data or result.data[1])
+		-- bd takes an ID it does not know for the start of another one.
+		if made and id and made.id ~= id then
+			made = nil
+		end
+	end
+	if made then
+		store.patch(cache.store, made)
+		cache.ours[made.id] = true
+		self:say(SAID[op](made))
+		self:rebuild(true)
+		if op == "create" then
+			self:select(made.id)
+		end
+		self:reload()
+	elseif result.ok then
+		-- bd said yes and not to what, as a create can.
+		self:say(UNSAID .. "; " .. MAY_HAVE, { error = true, sticky = true })
+		self:reload()
+	elseif result.kind == "stale" then
+		self:say((id or "the issue") .. " changed; reloaded")
+		self:reload()
+	elseif result.may_have_run then
+		-- It reached bd, and how far bd got is not known. Said until the next key, and the list is read to see.
+		cache.ours[id or NEW] = true
+		local what = LOST[result.kind] and "no answer" or tostring(result.message)
+		self:say(what .. "; " .. MAY_HAVE, { error = true, sticky = true })
+		self:reload()
+	elseif result.kind == "queued" then
+		-- The helper had other requests for all its time, so bd never saw it.
+		self:say("bd was busy; not sent — try again", { error = true })
+	elseif LOST[result.kind] then
+		-- It was still waiting when the helper went, so bd never saw it.
+		self:say("not sent — try again", { error = true })
+	else
+		self:say(tostring(result.message), { error = true, hint = result.hint, sticky = true })
+	end
+	-- For a script: the method that sent the write could not wait for this.
+	local event = { id = made and made.id or id, command = op, ok = made ~= nil }
+	if not made then
+		-- bd said yes and not to what: its answer could not be read.
+		event.kind = result.ok and "bad_json" or result.kind
+		event.message = result.ok and UNSAID or issue.line(result.message)
+		event.may_have_run = result.ok or result.may_have_run == true
+	end
+	self.block:emit("wrote", event)
+end
+
+-- Marks the write as under way, redraws and sends it. key: the issue's ID, or NEW. True when it went out; nil and
+-- why when the answer came at once and was no, and then "kept" when nothing was made (it never reached bd, or bd
+-- answered and did nothing), so it can be put right and sent again, or "sent" when it may have been made: that
+-- one must not be sent again.
+local function send_write(self, key, op, send)
+	local cache = self.cache
+	local mine = mark(self)
+	cache.inflight.writes[key], cache.pending[key] = mine, op
+	self:redraw()
+	local answer
+	send(function(result)
+		if cache.inflight.writes[key] ~= mine then
+			return
+		end
+		cache.inflight.writes[key], cache.pending[key] = nil, nil
+		answer = result
+		wrote(self, key ~= NEW and key or nil, op, result)
+		self:redraw()
+	end)
+	if answer and not answer.ok then
+		return nil, answer.message, answer.may_have_run and "sent" or "kept"
+	end
+	return true
+end
+
+local function create(self, args)
+	local cache = self.cache
+	if cache.inflight.writes[NEW] then
+		return refuse(self, "still creating an issue")
+	end
+	local kinds = cache.store.types
+	local fields = {
+		title = args.title,
+		type = args.type or kinds[1] and kinds[1].name or "task",
+		priority = args.priority or 2,
+		parent = args.parent,
+	}
+	return send_write(self, NEW, "create", function(cb)
+		return self.client:create(self.state.project, fields, cb)
+	end)
+end
+
+-- The one way to change an issue. op and args: claim {id}, set_status {id, status}, set_priority {id, priority},
+-- close {id, reason}, reopen {id}, create {title, type, priority, parent}. Without an id, the issue that the keys
+-- act on. True when the write went to bd, whose answer comes as a toast and a `wrote` event; nil, why not, and
+-- "kept" when nothing was made (not sent, or bd said no) or "sent" when it may have been made.
+function App:write(op, args)
+	args = args or {}
+	local cache = self.cache
+	if not cache.resolved then
+		return refuse(self, "no project is open")
+	elseif op == "create" then
+		return create(self, args)
+	end
+	local send = WRITES[op]
+	if not send then
+		return nil, "unknown write: " .. tostring(op), "kept"
+	end
+	local one, row = self:target(args.id)
+	if not one then
+		return refuse(self, args.id and "no such issue: " .. tostring(args.id) or "nothing selected")
+	end
+	local id = one.id
+	if row and (row.ancestor_only or row.missing) then
+		-- The row is only there to show what is under it.
+		return refuse(self, id .. " cannot be written to here")
+	elseif cache.inflight.writes[id] then
+		return refuse(self, "still writing " .. id)
+	end
+	return send_write(self, id, op, function(cb)
+		return send(self.client, self.state.project, one, args, cb)
+	end)
+end
+
+-- The rest
+
+function App:copy_id(id)
+	if issue.valid_id(id) then
+		self.block:copy(id)
+		self:say("copied " .. id)
+	end
+end
+
+function App:close_block()
+	self.block:close()
+end
+
+return App

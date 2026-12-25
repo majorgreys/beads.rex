@@ -1,0 +1,20 @@
+ beads  demo   Ready ▏Open▕ All  Closed
+────────────────────────────────────────────────────────────────────────
+
+ Not a beads project: /work/demo
+ Error: no beads database found
+ Run bd init in that folder, then press r.
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────
+ ↩ open · / search · n new · ? help

@@ -1,0 +1,1477 @@
+package.path = "lua/?.lua;lua/?/init.lua;tests/?.lua;" .. package.path
+local F = require("fake_rex")
+F.install()
+local App = require("beads.app")
+
+local function eq(got, want, what)
+	assert(got == want, (what or "") .. ": got " .. tostring(got) .. ", want " .. tostring(want))
+end
+
+local function raw(name)
+	local file = assert(io.open("tests/fixtures/" .. name .. ".json"))
+	local value = file:read("*a")
+	file:close()
+	return value
+end
+
+-- What bd prints for each command, as the helper's reply has it.
+local REPLY = {
+	version = '{"data":{"version":"1.4.1"},"schema_version":1}',
+	context = '{"data":{"beads_dir":"/work/demo/.beads","repo_root":"/work/demo","project_id":"p-1"},'
+		.. '"schema_version":1}',
+	statuses = raw("statuses"),
+	types = raw("types"),
+	list = raw("list_open"),
+	list_all = raw("list_all"),
+	ready = raw("ready"),
+	blocked = raw("blocked"),
+}
+local CHANGED = REPLY.list:gsub("Pour the slab", "Pour the big slab")
+-- The first issue, demo-e1, was updated.
+local NEWER = REPLY.list:gsub('"updated_at": "2026%-12%-02T10:00:00Z"', '"updated_at": "2026-12-09T10:00:00Z"', 1)
+
+local function ran(code, stdout, stderr)
+	return { ok = true, code = code, stdout = stdout or "", stderr = stderr or "" }
+end
+
+local function lost(kind, may_have_run)
+	return { ok = false, error = kind, message = "lost: " .. kind, may_have_run = may_have_run }
+end
+
+-- bd's row for an issue of the fixtures, changed by `change`, as the one row of a reply.
+local function row_json(id, change)
+	for _, row in ipairs(rex.json.decode(REPLY.list_all)) do
+		if row.id == id then
+			for key, value in pairs(change or {}) do
+				row[key] = value
+			end
+			return rex.json.encode({ row })
+		end
+	end
+	error("no such fixture row: " .. id)
+end
+
+-- The fixture list without some issues.
+local function list_without(...)
+	local gone, kept = {}, {}
+	for _, id in ipairs({ ... }) do
+		gone[id] = true
+	end
+	for _, row in ipairs(rex.json.decode(REPLY.list)) do
+		if not gone[row.id] then
+			kept[#kept + 1] = row
+		end
+	end
+	return rex.json.encode(kept)
+end
+
+local function show(value)
+	if type(value) ~= "table" then
+		return tostring(value)
+	end
+	local names = {}
+	for name in pairs(value) do
+		names[#names + 1] = name
+	end
+	table.sort(names)
+	for i, name in ipairs(names) do
+		names[i] = name .. "=" .. tostring(value[name])
+	end
+	return table.concat(names, ",")
+end
+
+local function argv(req)
+	return table.concat(req.args, " ")
+end
+
+-- A block, an app on it and the requests the app made, which the test answers when it likes.
+local T = {}
+T.__index = T
+
+local function setup(opts)
+	opts = opts or {}
+	local block = F.block("b1")
+	block.state, block.cache, block.focused = opts.state or {}, {}, true
+	block.options = opts.options or { dir = "/work/demo" }
+	block.events = {}
+	function block:emit(name, payload)
+		self.events[#self.events + 1] = name .. " " .. show(payload)
+	end
+	function block:copy(value)
+		self.copied = value
+	end
+	function block:close()
+		self.asked_to_close = true
+	end
+	local t = setmetatable({ block = block, sent = {} }, T)
+	local settings = opts.settings or {}
+	if settings.show_on_rest == nil then
+		settings.show_on_rest = false
+	end
+	local function runner(req)
+		req.redraws = block.redraws
+		t.sent[#t.sent + 1] = req
+		return "t" .. #t.sent
+	end
+	t.app = App.of(block, { settings = settings, helper = opts.helper, runner = not opts.helper and runner or nil })
+	if opts.helper then
+		t.sent = opts.helper.sent
+	end
+	return t
+end
+
+-- The requests not yet answered, all of them or those of one bd command.
+function T:waiting(command)
+	local out = {}
+	for _, req in ipairs(self.sent) do
+		if not req.answered and (not command or req.args[1] == command) then
+			out[#out + 1] = req
+		end
+	end
+	return out
+end
+
+function T:argvs(command)
+	local out = {}
+	for i, req in ipairs(self:waiting(command)) do
+		out[i] = argv(req)
+	end
+	return table.concat(out, " | ")
+end
+
+function T:reply(req, reply)
+	req.answered = true
+	req.on_reply(self.block, type(reply) == "string" and ran(0, reply) or reply)
+end
+
+-- Answers the oldest waiting request of a command; with no reply given, as the fixtures have it.
+function T:answer(command, reply)
+	local req = self:waiting(command)[1]
+	assert(req, "no " .. command .. " is waiting; waiting: " .. self:argvs())
+	self:reply(req, reply or REPLY[command])
+	return req
+end
+
+function T:step(seconds)
+	F.advance(seconds)
+	F.fire()
+end
+
+function T:load()
+	self.app:start()
+	for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
+		self:answer(command)
+	end
+	return self.app
+end
+
+-- Runs the clock a second at a time and answers each list as it is asked for. The times they were asked at.
+function T:polls(seconds, reply)
+	local times = {}
+	for _ = 1, seconds do
+		self:step(1)
+		for _, req in ipairs(self:waiting("list")) do
+			times[#times + 1] = rex.time.monotonic()
+			self:reply(req, reply or REPLY.list)
+		end
+	end
+	return table.concat(times, " ")
+end
+
+function T:toast()
+	return self.app.cache.toast and self.app.cache.toast.text
+end
+
+local function keys_of(rows)
+	local out = {}
+	for i, row in ipairs(rows) do
+		out[i] = row.key
+	end
+	return table.concat(out, " ")
+end
+
+local function detail_text(app)
+	local out = {}
+	for i, line in ipairs(app:detail().lines) do
+		local parts = {}
+		for j, span in ipairs(line) do
+			parts[j] = span.text
+		end
+		out[i] = table.concat(parts)
+	end
+	return table.concat(out, "\n")
+end
+
+local tests = {}
+
+function tests.test_first_load_sequence()
+	local t = setup()
+	local app = t.app
+	app:start()
+	eq(
+		t:argvs(),
+		"version --readonly --json | context --readonly --json | statuses --readonly --json"
+			.. " | types --readonly --json | list --limit 0 --readonly --json"
+	)
+	for _, req in ipairs(t.sent) do
+		eq(req.cwd, "/work/demo")
+		eq(req.timeout, 15, argv(req))
+	end
+	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+		t:answer(command)
+	end
+	eq(#app.cache.rows, 0, "no rows before the list")
+	t:answer("list")
+	eq(t:argvs(), "ready --limit 0 --readonly --json | blocked --readonly --json")
+	eq(#app.cache.rows, 0, "no rows before ready and blocked")
+	t:answer("ready")
+	t:answer("blocked")
+	eq(t:argvs(), "", "nothing else is asked")
+	eq(app.cache.rows[1].key, "demo-e1")
+	eq(app.state.cursor, "demo-e1", "the first row is selected")
+	eq(app.state.detail.id, "demo-e1")
+	eq(app.state.v, 1)
+	eq(app.state.project.dir, "/work/demo")
+	eq(app.state.project.project_id, "p-1")
+	eq(app.cache.fetched_at, 0)
+	eq(app.cache.bd_version, "1.4.1")
+	eq(next(app.cache.store.ready) ~= nil, true, "ready set")
+	eq(app.cache.store.blocked_by["demo-e1.3"][1], "demo-e1.2")
+	eq(#app.cache.store.statuses > 0 and #app.cache.store.types > 0, true)
+	eq(App.of(t.block), app, "one app a block")
+	-- A second start asks for nothing.
+	app:start()
+	eq(#t.sent, 7)
+end
+
+function tests.test_poll_cadence()
+	local t = setup()
+	local app = t:load()
+	eq(t:polls(12), "5 10", "focused")
+	eq(t.sent[#t.sent].timeout, 10, "a poll has the short deadline")
+	app:on_focus(false)
+	eq(t:polls(35), "25 40", "unfocused")
+	-- On focus, at once when the data is older than 2 s.
+	app:on_focus(true)
+	eq(#t:waiting("list"), 1, "at once on focus")
+	t:answer("list")
+	app:on_focus(false)
+	t:step(1)
+	app:on_focus(true)
+	eq(#t:waiting("list"), 0, "data a second old is not read again")
+	-- Five minutes after the last input (the focus, at 48 s) a list comes once a minute.
+	local times = t:polls(299)
+	eq(times:sub(-11), "337 342 347", "focused until idle")
+	eq(t:polls(130), "407 467", "idle")
+	app:input()
+	eq(t:polls(8), "478 483", "a key ends the idling")
+end
+
+function tests.test_poll_setting()
+	local t = setup({ settings = { poll = { focused = 2, unfocused = 7, idle = 30 } } })
+	t:load()
+	eq(t:polls(5), "2 4")
+	t = setup({ settings = { poll = false } })
+	local app = t:load()
+	eq(t:polls(200), "", "no polling")
+	app:on_focus(true)
+	eq(#t:waiting("list"), 0)
+	app:refresh()
+	eq(#t:waiting("list"), 1, "r still reads")
+end
+
+function tests.test_no_poll_while_list_inflight()
+	local t = setup()
+	t:load()
+	t:step(5)
+	eq(#t:waiting("list"), 1)
+	for _ = 1, 60 do
+		t:step(1)
+	end
+	eq(#t:waiting("list"), 1, "no second list behind one that has not answered")
+	-- Nor while ready and blocked are still to come.
+	t:answer("list", CHANGED)
+	for _ = 1, 60 do
+		t:step(1)
+	end
+	eq(t:argvs(), "ready --limit 0 --readonly --json | blocked --readonly --json")
+	t:answer("ready")
+	t:answer("blocked")
+	eq(t:polls(5), "130", "five seconds after the answer")
+end
+
+function tests.test_unchanged_bytes_no_rebuild()
+	local t = setup()
+	local app = t:load()
+	local rows, by_id = app.cache.rows, app.cache.store.by_id
+	t:step(5)
+	t:answer("list")
+	eq(t:argvs(), "", "no ready, no blocked")
+	eq(app.cache.rows, rows, "the same rows")
+	eq(app.cache.store.by_id, by_id, "the same store")
+	eq(app.cache.fetched_at, 5)
+	eq(app.cache.inflight.list, nil)
+end
+
+function tests.test_changed_bytes_fetch_ready_blocked()
+	local t = setup()
+	local app = t:load()
+	app:select("demo-p1")
+	local rows = app.cache.rows
+	t:step(5)
+	t:answer("list", CHANGED)
+	eq(t:argvs(), "ready --limit 0 --readonly --json | blocked --readonly --json")
+	eq(app.cache.store.by_id["demo-e1.2"].title, "Pour the slab", "not applied before both are back")
+	t:answer("blocked")
+	eq(app.cache.rows, rows)
+	t:answer("ready")
+	eq(app.cache.store.by_id["demo-e1.2"].title, "Pour the big slab")
+	assert(app.cache.rows ~= rows, "the rows were built again")
+	eq(app.state.cursor, "demo-p1", "the selection stays")
+	eq(app.cache.fetched_at, 5)
+	-- The new bytes are now the ones to compare with.
+	t:step(5)
+	t:answer("list", CHANGED)
+	eq(t:argvs(), "")
+end
+
+function tests.test_ready_or_blocked_failing_keeps_the_old_list()
+	local t = setup()
+	local app = t:load()
+	t:step(5)
+	t:answer("list", CHANGED)
+	t:answer("ready", ran(1, "", "Error: boom\n"))
+	t:answer("blocked")
+	eq(app.cache.store.by_id["demo-e1.2"].title, "Pour the slab")
+	eq(app.cache.failures, 1, "one failure for the round")
+	eq(app.cache.error.message, "Error: boom")
+	-- The next list is not taken for unchanged.
+	eq(t:polls(10, CHANGED), "15")
+	eq(t:argvs(), "ready --limit 0 --readonly --json | blocked --readonly --json")
+end
+
+function tests.test_backoff_doubles_to_120()
+	local t = setup()
+	local app = t:load()
+	local rows = #app.cache.rows
+	eq(t:polls(400, ran(1, "", "Error: boom\n")), "5 15 35 75 155 275 395")
+	eq(app.cache.error.kind, "refused")
+	eq(app.cache.error.message, "Error: boom")
+	eq(#app.cache.rows, rows, "the last good list stays")
+	eq(app.cache.fetched_at, 0, "and its age is that of the last good read")
+	-- A read succeeds: back to five seconds (for someone who is there).
+	app:input()
+	eq(t:polls(127), "515 520 525")
+	eq(app.cache.error, nil)
+	eq(app.cache.failures, 0)
+	-- A request that the helper killed at its deadline counts the same.
+	eq(t:polls(20, lost("timeout", true)), "530 540")
+	eq(app.cache.error.kind, "timeout")
+end
+
+function tests.test_show_after_rest_only()
+	local t = setup({ settings = { show_on_rest = true } })
+	local app = t:load()
+	eq(#t:waiting("show"), 0, "not before the cursor has rested")
+	t:step(0.25)
+	eq(t:argvs(), "show demo-e1 --include-comments --readonly --json")
+	eq(t:waiting("show")[1].timeout, 10)
+	t:answer("show", row_json("demo-e1"))
+	app:move(1)
+	t:step(0.2)
+	app:move(1)
+	t:step(0.2)
+	eq(#t:waiting("show"), 0, "a move starts the rest again")
+	t:step(0.05)
+	eq(t:argvs(), "show demo-e1.3 --include-comments --readonly --json")
+	eq(table.concat(t.block.events, " | "), "selected id=demo-e1 | selected id=demo-e1.3")
+	-- What is fresh is not asked for again.
+	t:answer("show", row_json("demo-e1.3"))
+	app:move(-2)
+	t:step(0.3)
+	eq(#t:waiting("show"), 0, "demo-e1 is fresh")
+	-- Until the list has a newer row for the issue that the detail shows.
+	t:step(5)
+	t:answer("list", NEWER)
+	t:answer("ready")
+	t:answer("blocked")
+	eq(t:argvs(), "show demo-e1 --include-comments --readonly --json")
+end
+
+function tests.test_late_show_reply_files_under_its_id()
+	local t = setup({ settings = { show_on_rest = true } })
+	local app = t:load()
+	local shows = app.cache.store.shows
+	t:step(0.3)
+	eq(t:argvs(), "show demo-e1 --include-comments --readonly --json")
+	local comments = { { author = "sam", text = "A word about the shed.", created_at = "2026-12-01T10:00:00Z" } }
+	-- On to the next issue, and the one after, before bd has answered for the first.
+	app:move(1)
+	t:step(0.3)
+	eq(#t:waiting("show"), 1, "one show in flight at most")
+	app:move(1)
+	t:step(0.3)
+	eq(app.state.detail.id, "demo-e1.3")
+	t:answer("show", row_json("demo-e1", { comments = comments }))
+	eq(shows["demo-e1"].comments[1].text, "A word about the shed.", "filed under its own ID")
+	eq(shows["demo-e1.2"], nil)
+	eq(shows["demo-e1.3"], nil)
+	eq(detail_text(app):find("A word about the shed", 1, true), nil, "the detail of another issue")
+	-- The newest wish replaced the one that waited.
+	eq(t:argvs(), "show demo-e1.3 --include-comments --readonly --json")
+	-- bd takes an unknown ID for the start of another: that reply is nobody's.
+	t:answer("show", row_json("demo-e1", { comments = comments }))
+	eq(shows["demo-e1.3"], nil)
+	eq(t:argvs(), "")
+end
+
+function tests.test_show_newer_than_the_list_is_not_asked_again()
+	local t = setup({ settings = { show_on_rest = true } })
+	local app = t:load()
+	t:step(0.3)
+	t:answer("show", row_json("demo-e1", { updated_at = "2026-12-09T10:00:00Z" }))
+	app:move(1)
+	t:step(0.3)
+	t:answer("show", row_json("demo-e1.2"))
+	app:move(-1)
+	t:step(0.3)
+	eq(t:argvs(), "", "the list row is the one that was asked for")
+	-- Until the list has another row for it.
+	t:step(5)
+	t:answer("list", NEWER)
+	t:answer("ready")
+	t:answer("blocked")
+	app:move(1)
+	app:move(-1)
+	t:step(0.3)
+	eq(#t:waiting("show"), 0, "now as new as its row")
+	-- A show that failed is asked for again when the cursor comes back.
+	app:edge("last")
+	t:step(0.3)
+	t:answer("show", ran(1, "", "Error: boom\n"))
+	app:move(-1)
+	t:step(0.3)
+	t:answer("show", ran(1, "", "Error: boom\n"))
+	app:move(1)
+	t:step(0.3)
+	eq(#t:waiting("show"), 1)
+	eq(app.cache.failures, 0, "a show that bd refused does not slow the polls")
+end
+
+function tests.test_show_on_rest_false_waits_for_open()
+	local t = setup({ settings = { show_on_rest = false } })
+	local app = t:load()
+	app:move(1)
+	t:step(1)
+	eq(#t:waiting("show"), 0, "resting asks for nothing")
+	eq(t.block.events[#t.block.events], "selected id=demo-e1.2", "but says what is selected")
+	app:open_detail()
+	eq(t:argvs(), "show demo-e1.2 --include-comments --readonly --json")
+	eq(app:focus(), "detail")
+	eq(t.block.events[#t.block.events], "opened id=demo-e1.2")
+end
+
+function tests.test_followed_issue_outside_the_list()
+	local t = setup({ settings = { show_on_rest = false } })
+	local app = t:load()
+	app:select("demo-d1")
+	app:open_detail()
+	t:answer("show", row_json("demo-d1"))
+	eq(app:has_back(), false)
+	app:link(1)
+	app:follow()
+	eq(app.state.detail.id, "demo-x9", "the blocker, which the open list does not hold")
+	eq(app:has_back(), true)
+	eq(app.state.cursor, "demo-d1", "the list stays where it was")
+	eq(t:argvs(), "show demo-x9 --include-comments --readonly --json")
+	eq(t.block.events[#t.block.events], "opened id=demo-x9")
+	eq(app:target(), nil, "nothing is known of it yet")
+	t:answer("show", row_json("demo-x9"))
+	eq(app:target().id, "demo-x9", "the keys act on the detail's issue")
+	eq(app:target().title, rex.json.decode(row_json("demo-x9"))[1].title)
+	-- No list will say that it changed, so each poll asks again: with the same bytes, and with new ones.
+	t:step(5)
+	t:answer("list")
+	eq(t:argvs(), "show demo-x9 --include-comments --readonly --json")
+	t:answer("show", row_json("demo-x9"))
+	t:step(5)
+	t:answer("list", CHANGED)
+	t:answer("ready")
+	t:answer("blocked")
+	eq(t:argvs(), "show demo-x9 --include-comments --readonly --json")
+	t:answer("show", row_json("demo-x9"))
+	-- bd no longer knows it: it is not asked for at every poll from then on.
+	t:step(5)
+	t:answer("list", CHANGED)
+	t:answer("show", ran(1, '{"data":{"error":"no issue found matching demo-x9"},"schema_version":1}'))
+	eq(app.cache.gone["demo-x9"], "no issue found matching demo-x9")
+	t:step(5)
+	t:answer("list", CHANGED)
+	eq(t:argvs(), "", "a gone issue is left alone")
+	t:step(5)
+	t:answer("list", REPLY.list)
+	t:answer("ready")
+	t:answer("blocked")
+	eq(t:argvs(), "")
+	t:step(5)
+	t:answer("list", CHANGED)
+	t:answer("ready")
+	t:answer("blocked")
+	-- Until the user goes to it again.
+	app:back()
+	app:link(1)
+	app:follow()
+	eq(app.cache.gone["demo-x9"], nil)
+	eq(t:argvs(), "show demo-x9 --include-comments --readonly --json")
+	t:answer("show", row_json("demo-x9"))
+	app:back()
+	eq(app.state.detail.id, "demo-d1")
+	eq(app:has_back(), false)
+	t:step(5)
+	t:answer("list", CHANGED)
+	eq(t:argvs(), "", "a listed issue is not asked for at each poll")
+end
+
+function tests.test_write_pending_then_patch()
+	local t = setup()
+	local app = t:load()
+	app:select("demo-e1.4")
+	local redraws = t.block.redraws
+	local ok, why = app:write("claim", { id = "demo-e1.4" })
+	eq(ok, true, why)
+	local req = t:waiting("update")[1]
+	eq(argv(req), "update demo-e1.4 --claim --json")
+	eq(req.timeout, 15)
+	assert(req.redraws > redraws, "redrawn before it was sent")
+	eq(app.cache.pending["demo-e1.4"], "claim", "pending while bd works")
+	eq(app.cache.store.by_id["demo-e1.4"].status, "open", "nothing is shown before bd says so")
+	-- bd's reply has no parent and no dependencies.
+	t:reply(
+		req,
+		'{"data":[{"id":"demo-e1.4","title":"Hang the door","status":"in_progress","priority":2,'
+			.. '"issue_type":"task","assignee":"kim","updated_at":"2026-12-24T10:00:00Z"}],"schema_version":1}'
+	)
+	eq(app.cache.pending["demo-e1.4"], nil)
+	eq(app.cache.inflight.writes["demo-e1.4"], nil)
+	local one = app.cache.store.by_id["demo-e1.4"]
+	eq(one.status .. " " .. one.assignee .. " " .. tostring(one.parent), "in_progress kim demo-e1")
+	eq(app:row().issue, one, "the row shows the patched issue")
+	eq(t:toast(), "claimed demo-e1.4")
+	eq(t:argvs(), "list --limit 0 --readonly --json", "a list follows the write")
+	eq(t.block.events[#t.block.events], "wrote command=claim,id=demo-e1.4,ok=true")
+	-- The toast goes after four seconds.
+	t:step(4)
+	eq(t:toast(), nil)
+end
+
+function tests.test_each_write_sends_its_command()
+	local t = setup()
+	local app = t:load()
+	app:write("set_priority", { id = "demo-e1", priority = 0 })
+	app:write("close", { id = "demo-p1", reason = "done; rm -rf" })
+	app:write("close", { id = "demo-d1" })
+	app:write("reopen", { id = "demo-r1" })
+	app:write("create", { title = "Paint it", parent = "demo-e1" })
+	eq(
+		t:argvs(),
+		"update demo-e1 -p 0 --json | close demo-p1 --reason=done; rm -rf --json | close demo-d1 --json"
+			.. " | reopen demo-r1 --json | create Paint it -t task -p 2 --parent demo-e1 --json"
+	)
+	eq(#t:waiting("close")[1].args, 4, "the reason is one argument")
+	eq(app:write("delete", { id = "demo-e1" }), nil)
+end
+
+function tests.test_second_write_same_issue_refused()
+	local t = setup()
+	local app = t:load()
+	eq(app:write("claim", { id = "demo-e1.4" }), true)
+	local ok, why = app:write("set_priority", { id = "demo-e1.4", priority = 1 })
+	eq(ok, nil)
+	eq(why, "still writing demo-e1.4")
+	eq(t:toast(), "still writing demo-e1.4")
+	eq(#t:waiting("update"), 1, "one write went out")
+	-- Another issue is written to behind it.
+	eq(app:write("claim", { id = "demo-r1" }), true)
+	eq(#t:waiting("update"), 2)
+	-- Once bd has answered, the issue can be written to again.
+	t:answer("update", row_json("demo-e1.4", { assignee = "kim" }))
+	eq(app:write("set_priority", { id = "demo-e1.4", priority = 1 }), true)
+end
+
+function tests.test_stale_status_write()
+	local t = setup()
+	local app = t:load()
+	app:select("demo-e1.4")
+	eq(app:write("set_status", { status = "blocked" }), true, "the selected issue")
+	eq(t:argvs(), "update demo-e1.4 --status blocked --if-status open --json", "guarded by the status on screen")
+	t:step(5)
+	eq(#t:waiting("list"), 1, "a poll is in flight")
+	local poll = t:waiting("list")[1]
+	t:answer(
+		"update",
+		ran(13, '{"data":{"error":"1 failed","failed":[{"id":"demo-e1.4","error":"status is in_progress"}]}}')
+	)
+	eq(t:toast(), "demo-e1.4 changed; reloaded")
+	eq(app.cache.pending["demo-e1.4"], nil)
+	eq(app.cache.store.by_id["demo-e1.4"].status, "open", "nothing patched")
+	eq(#t:waiting("list"), 2, "the list is read again")
+	eq(
+		t.block.events[#t.block.events],
+		"wrote command=set_status,id=demo-e1.4,kind=stale,may_have_run=false,message=status is in_progress,ok=false"
+	)
+	-- The list from before the write's answer is not the one that counts.
+	t:reply(poll, CHANGED)
+	eq(#t:waiting("ready"), 0, "the older list is dropped")
+	eq(#t:waiting("update"), 0, "and the write is not sent again")
+end
+
+function tests.test_write_lost_in_restart()
+	-- The helper was killed for another request while the write was written to it, or the write got no answer in
+	-- time: bd may have made the change.
+	for _, reply in ipairs({ lost("restarted", true), lost("timeout", true) }) do
+		F.install()
+		local t = setup()
+		local app = t:load()
+		app:select("demo-d1")
+		eq(app:write("close", { id = "demo-d1", reason = "built" }), true)
+		t:answer("close", reply)
+		eq(t:toast(), "no answer; the change may have been made")
+		eq(app.cache.toast.error, true)
+		eq(app.cache.toast.sticky, true, "it stays until the next key")
+		eq(app.cache.pending["demo-d1"], nil)
+		eq(app.cache.store.by_id["demo-d1"].status, "open", "nothing patched")
+		eq(t:argvs(), "list --limit 0 --readonly --json", "a reload, and no second write")
+		eq(
+			t.block.events[#t.block.events],
+			("wrote command=close,id=demo-d1,kind=%s,may_have_run=true,message=lost: %s,ok=false"):format(
+				reply.error,
+				reply.error
+			)
+		)
+		-- It was made after all: the row that goes was ours, so the cursor takes the next one.
+		t:answer("list", list_without("demo-d1"))
+		t:answer("ready")
+		t:answer("blocked")
+		eq(app.state.cursor, "demo-r1")
+		for _ = 1, 200 do
+			t:step(1)
+			eq(#t:waiting("close"), 0, "the write is never sent again")
+		end
+	end
+	-- The write was still waiting when the helper went: bd never saw it.
+	for _, reply in ipairs({ lost("restarted", false), lost("timeout", false) }) do
+		F.install()
+		local t = setup()
+		local app = t:load()
+		app:select("demo-d1")
+		eq(app:write("close", { id = "demo-d1", reason = "built" }), true)
+		t:answer("close", reply)
+		eq(t:toast(), "not sent — try again")
+		eq(app.cache.pending["demo-d1"], nil)
+		eq(next(app.cache.ours), nil, "nothing of ours can have changed")
+		eq(t:argvs(), "", "nothing to read again")
+		eq(
+			t.block.events[#t.block.events],
+			("wrote command=close,id=demo-d1,kind=%s,may_have_run=false,message=lost: %s,ok=false"):format(
+				reply.error,
+				reply.error
+			)
+		)
+		for _ = 1, 200 do
+			t:step(1)
+			eq(#t:waiting("close"), 0, "trying again is the user's to do")
+			for _, req in ipairs(t:waiting("list")) do
+				t:reply(req, REPLY.list)
+			end
+		end
+	end
+end
+
+-- A write that may have been made and was not: the next row to go is someone else's doing.
+function tests.test_ours_ends_with_the_next_list()
+	local t = setup()
+	local app = t:load()
+	app:select("demo-d1")
+	app:write("close", { id = "demo-d1" })
+	t:answer("close", lost("timeout", true))
+	eq(app.cache.ours["demo-d1"], true)
+	t:answer("list")
+	eq(next(app.cache.ours), nil, "the list still has it: the write was not made")
+	t:step(5)
+	t:answer("list", list_without("demo-d1"))
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.cursor, false, "taken by someone else")
+end
+
+function tests.test_back_to_all_while_the_open_list_is_read()
+	local t = setup()
+	local app = t:load()
+	app:scope("all")
+	t:answer("list", REPLY.list_all)
+	t:answer("ready")
+	t:answer("blocked")
+	app:toggle_closed()
+	eq(app.state.scope, "open")
+	t:step(5)
+	local poll = t:waiting("list")[1]
+	eq(argv(poll), "list --limit 0 --readonly --json", "a poll for the Open scope")
+	app:toggle_closed()
+	eq(app.state.scope, "all")
+	eq(t:argvs("list"):match("| (.*)"), "list --all --limit 0 --readonly --json", "the list that All needs")
+	t:reply(poll, REPLY.list)
+	eq(#t:waiting("ready"), 0, "the open list is not for this scope")
+	assert(app.cache.store.by_id["demo-x9"], "the closed issues stay")
+	t:answer("list", REPLY.list_all)
+	assert(app.cache.store.by_id["demo-x9"])
+	-- The same with ready and blocked still to come.
+	app:toggle_closed()
+	t:step(5)
+	t:answer("list", CHANGED)
+	eq(#t:waiting("ready"), 1)
+	app:toggle_closed()
+	t:answer("ready")
+	t:answer("blocked")
+	assert(app.cache.store.by_id["demo-x9"], "what was kept aside is dropped")
+	eq(t:argvs(), "list --all --limit 0 --readonly --json")
+	t:answer("list", REPLY.list_all)
+	-- An answer that comes for another scope than the one on screen is not applied, however it got here.
+	app:on_list({ ok = true, raw = REPLY.list, data = rex.json.decode(REPLY.list) }, { all = false })
+	eq(app.cache.staged, nil)
+	assert(app.cache.store.by_id["demo-x9"])
+	eq(t:argvs(), "list --all --limit 0 --readonly --json", "the right list is asked for instead")
+end
+
+function tests.test_saved_project_that_no_longer_resolves()
+	local t = setup()
+	t:load()
+	-- The plugin restarts with settings that no longer name the block's project.
+	F.install()
+	local settings = { projects = {} }
+	local again = setup({ state = t.block.state, options = { project = "barn" }, settings = settings })
+	local app = again.app
+	app:start()
+	eq(app.cache.error.message, "unknown project: barn")
+	for _ = 1, 30 do
+		again:step(1)
+	end
+	app:on_focus(true)
+	app:scope("all")
+	eq(#again.sent, 0, "nothing is asked of the project of before")
+	eq(app:write("create", { title = "Paint it" }), nil)
+	eq(#again.sent, 0)
+	-- `r` looks again: still unknown, and then known.
+	app:refresh()
+	eq(#again.sent, 0)
+	eq(app.cache.error.message, "unknown project: barn")
+	settings.projects.barn = { dir = "/work/barn" }
+	app:refresh()
+	eq(again.sent[1].cwd, "/work/barn")
+	eq(app.cache.error, nil)
+	eq(app.state.cursor, nil, "what was chosen in the other project is forgotten")
+end
+
+function tests.test_a_key_that_cannot_act_says_why()
+	local t = setup()
+	local app = t:load()
+	local function press(key)
+		F.advance(1)
+		app:key({ key = key, text = #key == 1 and key or nil })
+		return t:toast()
+	end
+	app:select("demo-e1.2")
+	eq(press("a"), "demo-e1.2 has an assignee")
+	t:step(4)
+	eq(t:toast(), nil, "a toast like any other")
+	eq(press("backspace"), nil, "a key that is not about an issue says nothing")
+	-- Someone else takes the selected row away.
+	app:select("demo-p1")
+	t:step(5)
+	t:answer("list", list_without("demo-p1"))
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.cursor, false)
+	for _, key in ipairs({ "x", "a", "s", "p" }) do
+		eq(press(key), "nothing selected", key)
+	end
+	eq(#t:waiting("update") + #t:waiting("close"), 0)
+	eq(app:overlay(), nil)
+end
+
+-- Given up while it waited for the helper: bd was busy with other requests and never saw this one. No hung bd,
+-- so no back-off and nothing said of a restart; a read is asked again by the next poll, a write is said.
+function tests.test_given_up_in_the_queue()
+	local queued = { ok = false, error = "queued", message = "bd was busy; not asked", may_have_run = false }
+	local t = setup()
+	local app = t:load()
+	eq(#t:waiting("list"), 0)
+	local asked
+	for second = 1, 10 do
+		t:step(1)
+		if t:waiting("list")[1] then
+			asked = second
+			break
+		end
+	end
+	t:answer("list", queued)
+	eq(app.cache.failures, 0, "no back-off")
+	eq(app.cache.error, nil, "the list on screen is not called stale for it")
+	eq(app.cache.inflight.list, nil)
+	local again
+	for second = 1, asked do
+		t:step(1)
+		again = again or (t:waiting("list")[1] and second)
+	end
+	eq(again, asked, "the next poll asks again, as soon as after an answer")
+	t:answer("list")
+	-- Of ready and blocked, and of a show, the same.
+	app:refresh()
+	t:answer("statuses")
+	t:answer("types")
+	t:answer("list", NEWER)
+	t:answer("ready", queued)
+	eq(app.cache.failures, 0)
+	eq(app.cache.error, nil)
+	eq(app.cache.staged, nil)
+	app:refresh()
+	t:answer("statuses", queued)
+	t:answer("types", queued)
+	eq(app.cache.error, nil, "nor for the other reads")
+	eq(app.cache.failures, 0)
+	t:answer("list")
+	-- A write: said, with nothing to read again, and it can be sent again.
+	app:select("demo-d1")
+	eq(app:write("close", { id = "demo-d1", reason = "built" }), true)
+	t:answer("close", queued)
+	eq(t:toast(), "bd was busy; not sent — try again")
+	eq(app.cache.pending["demo-d1"], nil)
+	eq(next(app.cache.ours), nil)
+	eq(
+		t.block.events[#t.block.events],
+		"wrote command=close,id=demo-d1,kind=queued,may_have_run=false,message=bd was busy; not asked,ok=false"
+	)
+	-- Before anything is on screen there is no poll to wait for: the screen says it.
+	F.install()
+	t = setup()
+	t.app:start()
+	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+		t:answer(command)
+	end
+	t:answer("list", queued)
+	eq(t.app.cache.failures, 0)
+	eq(t.app.cache.error.message, "bd was busy; not asked")
+end
+
+function tests.test_timeouts_of_the_other_reads_slow_the_polls()
+	local t = setup()
+	local app = t.app
+	app:start()
+	-- The helper is killed for each; what waits behind runs on the next helper.
+	t:answer("version", lost("timeout", true))
+	eq(app.cache.failures, 1)
+	eq(app.cache.error.kind, "timeout")
+	t:answer("context", lost("timeout", true))
+	t:answer("statuses", lost("timeout", true))
+	eq(app.cache.failures, 3)
+	t:answer("types", ran(1, "", "Error: boom\n"))
+	eq(app.cache.failures, 3, "a read that bd refused is not a hung bd")
+	-- A read that succeeds ends it.
+	t:answer("list")
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.cache.failures, 0)
+	eq(t:polls(7), "5")
+	app:refresh()
+	t:answer("list")
+	t:answer("types", lost("timeout", true))
+	eq(app.cache.failures, 1)
+	eq(t:polls(12), "17", "ten seconds after the list of 7 s")
+	-- A write that times out is not a read.
+	app:write("claim", { id = "demo-r1" })
+	t:answer("update", lost("timeout", true))
+	eq(app.cache.failures, 0)
+end
+
+function tests.test_wrong_id_not_patched()
+	local t = setup()
+	local app = t:load()
+	eq(app:write("claim", { id = "demo-e1" }), true)
+	-- bd took the ID for the start of another one.
+	t:answer("update", row_json("demo-e1.2", { assignee = "kim" }))
+	eq(app.cache.store.by_id["demo-e1"].assignee, nil)
+	eq(app.cache.store.by_id["demo-e1.2"].assignee, "alex", "the other issue is not patched either")
+	eq(t:toast(), "bd did not answer for demo-e1; the change may have been made")
+	eq(app.cache.toast.sticky, true)
+	eq(t:argvs(), "list --limit 0 --readonly --json")
+	eq(
+		t.block.events[#t.block.events],
+		"wrote command=claim,id=demo-e1,kind=wrong_id,may_have_run=true,message=bd did not answer for demo-e1,ok=false"
+	)
+	t:step(60)
+	eq(t:toast(), "bd did not answer for demo-e1; the change may have been made", "it stays")
+	app.cache.toast.seen = true -- as draw.lua marks it
+	app:key({ key = "j", text = "j" })
+	eq(t:toast(), nil, "until the next key")
+end
+
+function tests.test_refused_write_stays_until_a_key()
+	local t = setup()
+	local app = t:load()
+	eq(app:write("reopen", { id = "demo-e1" }), true)
+	t:answer("reopen", ran(1, '{"data":{"error":"cannot reopen","hint":"it is open"}}'))
+	eq(t:toast(), "cannot reopen")
+	eq(app.cache.toast.hint, "it is open")
+	eq(app.cache.toast.error and app.cache.toast.sticky, true)
+	eq(t:argvs(), "", "nothing changed, so nothing is read")
+	eq(
+		t.block.events[#t.block.events],
+		"wrote command=reopen,id=demo-e1,kind=refused,may_have_run=false,message=cannot reopen,ok=false"
+	)
+	-- A write that bd.lua refuses before it is sent answers at once.
+	local ok, why = app:write("set_priority", { id = "demo-e1", priority = 9 })
+	eq(ok, nil)
+	eq(why, "a priority is 0 to 4")
+	eq(app.cache.pending["demo-e1"], nil)
+	eq(app.cache.inflight.writes["demo-e1"], nil)
+	eq(#t.sent, 8, "nothing went out")
+end
+
+function tests.test_write_refusals()
+	local t = setup()
+	local app = t:load()
+	local ok, why = app:write("claim", { id = "demo-nope" })
+	eq(ok, nil)
+	eq(why, "no such issue: demo-nope")
+	-- In the Closed scope an open parent is there only for what is under it.
+	app:scope("closed")
+	t:answer("list", REPLY.list_all)
+	t:answer("ready")
+	t:answer("blocked")
+	eq(keys_of(app.cache.rows):find("demo-e1 demo-e1.1", 1, true) ~= nil, true, keys_of(app.cache.rows))
+	app:select("demo-e1")
+	eq(app:row().ancestor_only, true)
+	ok, why = app:write("claim")
+	eq(ok, nil)
+	eq(why, "demo-e1 cannot be written to here")
+	eq(#t:waiting("update"), 0)
+end
+
+function tests.test_create()
+	local t = setup()
+	local app = t:load()
+	eq(app:write("create", { title = "Paint it", type = "bug", priority = 1 }), true)
+	eq(t:argvs(), "create Paint it -t bug -p 1 --json")
+	local ok, why, how = app:write("create", { title = "Paint it" })
+	eq(ok, nil)
+	eq(why, "still creating an issue")
+	eq(how, "kept", "it never left")
+	t:answer(
+		"create",
+		'{"data":{"id":"demo-n1","title":"Paint it","status":"open","priority":1,"issue_type":"bug"},'
+			.. '"schema_version":1}'
+	)
+	eq(t:toast(), "created demo-n1")
+	eq(app.state.cursor, "demo-n1", "the new issue is selected")
+	eq(t.block.events[#t.block.events], "wrote command=create,id=demo-n1,ok=true")
+	eq(t:argvs(), "list --limit 0 --readonly --json")
+	-- bd said yes without saying to what: nothing is named, nothing is selected, and the list is read.
+	t:answer("list")
+	app:write("create", { title = "Oil the hinges" })
+	t:answer("create", '{"data":{"title":"Oil the hinges"},"schema_version":1}')
+	eq(t:toast(), "bd did not say what it did; the change may have been made")
+	eq(app.state.cursor, "demo-n1")
+	eq(
+		t.block.events[#t.block.events],
+		"wrote command=create,kind=bad_json,may_have_run=true,message=bd did not say what it did,ok=false"
+	)
+	eq(t:argvs(), "list --limit 0 --readonly --json")
+	-- A create with no title never leaves.
+	t:answer("list")
+	ok, why, how = app:write("create", { title = "  " })
+	eq(ok, nil)
+	assert(why:find("needs a title", 1, true), why)
+	eq(how, "kept")
+	eq(app.cache.pending["#new"], nil)
+end
+
+-- What app:write says of a write that bd answered before it returned, as in slow mode.
+function tests.test_write_says_whether_it_may_have_been_made()
+	local reply
+	local t = setup()
+	local app = t:load()
+	local runner = app.client.runner
+	app.client.runner = function(req)
+		if req.args[1] == "close" then
+			req.on_reply(t.block, reply)
+			return "now"
+		end
+		return runner(req)
+	end
+	local function how()
+		return (select(3, app:write("close", { id = "demo-d1" })))
+	end
+	reply = ran(1, "", "Error: demo-d1 has open blockers\n")
+	eq(how(), "kept", "bd answered and did nothing")
+	reply = lost("timeout", true)
+	eq(how(), "sent")
+	reply = lost("restarted", false)
+	eq(how(), "kept")
+	reply = ran(0, "not json")
+	eq(how(), "sent", "bd said yes and not to what")
+end
+
+function tests.test_cursor_false_after_their_delete()
+	local t = setup()
+	local app = t:load()
+	app:select("demo-p1")
+	local line = 5
+	eq(app.cache.rows[line].key, "demo-p1")
+	t:step(5)
+	t:answer("list", list_without("demo-p1"))
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.cursor, false, "nothing is selected")
+	eq(app.cache.lost_line, line, "where it was")
+	eq(app:target(), nil)
+	local ok, why = app:write("claim")
+	eq(ok, nil)
+	eq(why, "nothing selected")
+	eq(#t:waiting("update"), 0, "a key on its way does not land on a neighbour")
+	-- It stays so over the next list.
+	t:step(5)
+	t:answer("list", list_without("demo-p1", "demo-h1"))
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.cursor, false)
+	-- The next move takes the row nearest to where it was.
+	app:move(1)
+	eq(app.state.cursor, "demo-d1")
+	eq(app.cache.lost_line, nil)
+
+	-- Closed by us, the row's place is taken by the next one.
+	eq(app:write("close", { reason = "built" }), true)
+	t:answer("close", row_json("demo-d1", { status = "closed" }))
+	eq(app.state.cursor, "demo-r1")
+	t:answer("list", list_without("demo-p1", "demo-h1", "demo-d1"))
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.cursor, "demo-r1")
+end
+
+-- A helper that the test runs: it keeps what it was sent and says what it is told to.
+local function fake_helper()
+	local helper = { state = "running", sent = {}, retries = 0 }
+	function helper.status()
+		return helper.state
+	end
+	function helper.send(_, req)
+		helper.sent[#helper.sent + 1] = req
+		return "h" .. #helper.sent
+	end
+	function helper.retry()
+		helper.retries = helper.retries + 1
+		helper.state = "running"
+	end
+	return helper
+end
+
+function tests.test_slow_mode_switch()
+	local helper = fake_helper()
+	local t = setup({ helper = helper, settings = { bd = "/opt/bd" } })
+	local app = t:load()
+	eq(app.cache.slow, nil)
+	eq(#F.exec.calls, 0, "the helper runs bd")
+	eq(#helper.sent, 7)
+
+	-- The helper cannot run: bd is run in the block's own callback and has answered before the call returns.
+	helper.state = "failed"
+	local printed = { list = CHANGED, ready = REPLY.ready, blocked = REPLY.blocked }
+	F.exec.script = function(args)
+		return { stdout = printed[args[5]] or row_json("demo-e1.4", { assignee = "kim" }) }
+	end
+	t:step(5)
+	eq(app.cache.slow, true)
+	eq(#helper.sent, 7, "nothing more goes to the helper")
+	eq(table.concat(F.exec.calls[1].argv, " "), "/usr/bin/env -u BEADS_DIR /opt/bd list --limit 0 --readonly --json")
+	eq(#F.exec.calls, 3, "list, ready and blocked")
+	eq(app.cache.store.by_id["demo-e1.2"].title, "Pour the big slab", "applied")
+	eq(app.cache.inflight.list, nil, "nothing is left in flight")
+	eq(app.cache.inflight.ready, nil)
+	eq(app.cache.inflight.blocked, nil)
+	eq(app.cache.staged, nil)
+	eq(app.cache.fetched_at, 5)
+
+	-- Writes work the same way.
+	eq(app:write("claim", { id = "demo-e1.4" }), true)
+	eq(app.cache.pending["demo-e1.4"], nil)
+	eq(app.cache.inflight.writes["demo-e1.4"], nil)
+	eq(app.cache.store.by_id["demo-e1.4"].assignee, "kim")
+	eq(t:toast(), "claimed demo-e1.4")
+	-- One that fails says so to its caller.
+	F.exec.script = function()
+		return { code = 1, stderr = "Error: no\n" }
+	end
+	local ok, why = app:write("claim", { id = "demo-r1" })
+	eq(ok, nil)
+	eq(why, "Error: no")
+	eq(app.cache.pending["demo-r1"], nil)
+
+	-- `r` gives the helper another try.
+	local calls = #F.exec.calls
+	app:refresh()
+	eq(helper.retries, 1)
+	eq(app.cache.slow, nil)
+	eq(#F.exec.calls, calls)
+	eq(t:argvs(), "statuses --readonly --json | types --readonly --json | list --limit 0 --readonly --json")
+	eq(t:waiting("list")[1].timeout, 15, "a manual refresh has the long deadline")
+end
+
+function tests.test_project_resolution_order()
+	local projects = { shed = { dir = "/work/shed", beads_dir = "/work/shed/.beads" } }
+	local sent
+	local function first(options, settings, real)
+		F.install()
+		for path, to in pairs(real or {}) do
+			F.fs.real[path] = to
+		end
+		local t = setup({ options = options, settings = settings })
+		t.app:start()
+		sent = t.sent
+		return t.sent[1], t.app
+	end
+	-- 1. the project option, through the projects setting
+	local req, app = first(
+		{ project = "shed", dir = "/other", beads_dir = "/b" },
+		{ projects = projects, default_project = "x" }
+	)
+	eq(req.cwd .. " " .. tostring(req.beads_dir), "/work/shed /work/shed/.beads")
+	eq(app.state.project.name, "shed")
+	-- 2. dir, as Rex resolves it
+	req = first({ dir = "/link", beads_dir = "/b" }, { projects = projects, default_project = "shed" }, {
+		["/link"] = "/real/demo",
+	})
+	eq(req.cwd .. " " .. tostring(req.beads_dir), "/real/demo nil")
+	-- 3. beads_dir
+	req = first({ beads_dir = "/b/.beads" }, { projects = projects, default_project = "shed" })
+	eq(req.cwd .. " " .. tostring(req.beads_dir), "/b/.beads /b/.beads")
+	-- 4. the default project
+	req = first({}, { projects = projects, default_project = "shed" })
+	eq(req.cwd .. " " .. tostring(req.beads_dir), "/work/shed /work/shed/.beads")
+	-- None of them, or one that leads nowhere: nothing is asked, and the screen says why.
+	for _, case in ipairs({
+		{ {}, {}, "no folder to look for a beads project in" },
+		{ { project = "barn" }, { projects = projects }, "unknown project: barn" },
+		{ { dir = "/gone" }, {}, "no such folder: /gone" },
+		{ {}, { projects = { bare = {} }, default_project = "bare" }, "the project bare names no folder" },
+	}) do
+		req, app = first(case[1], case[2], { ["/gone"] = false })
+		eq(req, nil, case[3])
+		eq(app.cache.error.kind, "not_project")
+		eq(app.cache.error.message, case[3])
+		for _ = 1, 30 do
+			F.advance(1)
+			F.fire()
+		end
+		app:on_focus(true)
+		eq(#sent, 0, "and no poll")
+	end
+end
+
+function tests.test_not_a_project()
+	local t = setup()
+	local app = t.app
+	app:start()
+	t:answer("version")
+	t:answer("context", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	t:answer("statuses", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	t:answer("types", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	t:answer("list", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	eq(app.cache.error.kind, "not_project", "the failure that says where the trouble is stays")
+	eq(app.cache.failures, 1, "one failure for the round")
+	-- q, ? and r still work.
+	app:key({ key = "?", text = "?" })
+	eq(app:overlay().kind, "help")
+	app:key({ key = "esc" })
+	app:key({ key = "r", text = "r" })
+	eq(
+		t:argvs(),
+		"version --readonly --json | context --readonly --json | statuses --readonly --json"
+			.. " | types --readonly --json | list --limit 0 --readonly --json",
+		"r asks bd about the project again"
+	)
+	for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
+		t:answer(command)
+	end
+	eq(app.cache.error, nil)
+	eq(app.state.cursor, "demo-e1")
+	app:key({ key = "q", text = "q" })
+	eq(t.block.asked_to_close, true)
+end
+
+function tests.test_old_bd_warns_once()
+	local t = setup()
+	local app = t.app
+	app:start()
+	t:answer("version", '{"data":{"version":"1.3.9"},"schema_version":1}')
+	eq(t:toast(), "bd 1.3.9 is older than tested (1.4)")
+	-- Never a refusal: the rest is read as ever.
+	t:answer("context", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	for _, command in ipairs({ "statuses", "types", "list", "ready", "blocked" }) do
+		t:answer(command)
+	end
+	eq(app.state.cursor, "demo-e1")
+	app:key({ key = "j", text = "j" })
+	eq(t:toast(), "bd 1.3.9 is older than tested (1.4)", "it has not been on screen yet")
+	app.cache.toast.seen = true -- as draw.lua marks it
+	app:key({ key = "j", text = "j" })
+	eq(t:toast(), nil)
+	-- Asked again, the same bd is not warned about again.
+	app:refresh()
+	t:answer("version", '{"data":{"version":"1.3.9"},"schema_version":1}')
+	eq(t:toast(), nil, "once a block")
+	for _, version in ipairs({ "1.4.0", "1.4.1", "1.10.2", "2.0.0", "dev" }) do
+		F.install()
+		t = setup()
+		t.app:start()
+		t:answer("version", '{"data":{"version":"' .. version .. '"},"schema_version":1}')
+		eq(t:toast(), nil, version)
+	end
+	F.install()
+	t = setup()
+	t.app:start()
+	t:answer("version", '{"data":{"version":"0.62.0"},"schema_version":1}')
+	eq(t:toast(), "bd 0.62.0 is older than tested (1.4)")
+end
+
+function tests.test_scopes_and_the_closed()
+	local t = setup()
+	local app = t:load()
+	app:scope("all")
+	eq(t:argvs(), "list --all --limit 0 --readonly --json", "the closed are not in the open list")
+	t:answer("list", REPLY.list_all)
+	t:answer("ready")
+	t:answer("blocked")
+	assert(app.cache.store.by_id["demo-x9"], "closed issues are loaded")
+	eq(app.state.cursor, "demo-e1", "the selection stays")
+	-- The polls of this scope read the same list, and compare with it.
+	t:step(5)
+	eq(t:argvs(), "list --all --limit 0 --readonly --json")
+	t:answer("list", REPLY.list_all)
+	eq(t:argvs(), "")
+	-- Back to Open: narrowed at once from what is loaded.
+	app:toggle_closed()
+	eq(app.state.scope, "open")
+	eq(keys_of(app.cache.rows):find("demo-x9", 1, true), nil)
+	eq(t:argvs(), "")
+	app:toggle_closed()
+	eq(app.state.scope, "all")
+	eq(t:argvs(), "", "the list that is loaded has them")
+	-- Ready has its sections, which cannot be selected.
+	app:scope("ready")
+	eq(app.cache.rows[1].key, "#in_progress")
+	eq(app.state.cursor, "demo-e1", "still there in Ready")
+	app:edge("first")
+	eq(app.state.cursor, "demo-e1.2", "the first row that is an issue")
+	app:toggle_closed()
+	app:toggle_closed()
+	eq(app.state.scope, "ready", "C goes back to where it came from")
+	eq(app:scope("nope"), nil)
+end
+
+function tests.test_keys_reach_the_app()
+	local t = setup()
+	local app = t:load()
+	app.cache.width = 120
+	eq(app:wide() and not app:narrow(), true)
+	local function press(key)
+		F.advance(1)
+		return app:key({ key = key, text = #key == 1 and key or nil })
+	end
+	press("j")
+	eq(app.state.cursor, "demo-e1.2")
+	press("G")
+	eq(app.state.cursor, app.cache.rows[#app.cache.rows].key)
+	press("g")
+	eq(app.state.cursor, "demo-e1")
+	-- A page is the height that the painter drew, less a line, and the window follows the cursor.
+	app.cache.list_height = 4
+	press("ctrl+d")
+	eq(app.state.cursor, "demo-e1.4")
+	eq(app.state.list_top, "demo-e1.2")
+	press("ctrl+u")
+	eq(app.state.cursor, "demo-e1")
+	eq(app.state.list_top, "demo-e1")
+	-- Folding: the epic folds, and unfolds; from a child, h goes to the parent.
+	press("h")
+	eq(app:row().folded, true)
+	eq(keys_of(app.cache.rows):find("demo-e1.2", 1, true), nil)
+	press("l")
+	eq(app:row().folded, false)
+	press("l")
+	eq(app.state.cursor, "demo-e1.2", "l on an open parent goes to its first child")
+	press("h")
+	eq(app.state.cursor, "demo-e1")
+	press("Z")
+	eq(app:row().folded, true, "Z folds all")
+	press("Z")
+	eq(app:row().folded, false, "and unfolds all")
+	press("t")
+	eq(app.state.view, "list")
+	eq(app.cache.rows[1].depth, 0)
+	press("t")
+	-- The detail and the way out of it.
+	press("enter")
+	eq(app:focus(), "detail")
+	press("j")
+	eq(app.state.detail.scroll, 1)
+	eq(app.state.cursor, "demo-e1", "j scrolls the detail")
+	app.cache.detail_lines, app.cache.detail_height = 12, 10
+	press("ctrl+d")
+	eq(app.state.detail.scroll, 2, "no further than its last line")
+	press("ctrl+u")
+	eq(app.state.detail.scroll, 0)
+	press("esc")
+	eq(app:focus(), "list")
+	press("tab")
+	eq(app:focus(), "detail")
+	press("tab")
+	press("tab")
+	eq(app.cache.link, 2, "tab goes from link to link")
+	press("esc")
+	-- Search narrows at once; an ID goes to its issue; esc clears.
+	app:search("oak")
+	eq(app:query(), "oak")
+	eq(keys_of(app.cache.rows), "demo-w0z")
+	eq(app.state.cursor, "demo-w0z")
+	press("esc")
+	eq(app:query(), "")
+	app:search("demo-r2")
+	eq(app.state.cursor, "demo-r2")
+	app:clear_search()
+	eq(app.state.cursor, "demo-r2")
+	-- Writes go through the one seam, for the selected issue.
+	press("a")
+	eq(t:argvs("update"), "update demo-r2 --claim --json")
+	press("y")
+	eq(t.block.copied, "demo-r2")
+	press("x")
+	local box = app:overlay()
+	eq(box.kind .. " " .. box.what .. " " .. box.id, "prompt close demo-r2")
+	press("esc")
+	eq(app:overlay(), nil)
+	eq(app:in_popup(), false)
+	eq(t.block.asked_to_close, nil, "esc in a docked pane closes nothing")
+end
+
+function tests.test_popup_closes_on_the_last_esc()
+	local t = setup({ options = { dir = "/work/demo", mode = "popup" } })
+	local app = t:load()
+	eq(app:in_popup(), true)
+	app:key({ key = "esc" })
+	eq(t.block.asked_to_close, true)
+end
+
+function tests.test_options_and_saved_state()
+	local t = setup({ options = { dir = "/work/demo", scope = "all", view = "list", select = "demo-r1" } })
+	local app = t.app
+	app:start()
+	eq(t:waiting("list")[1].args[2], "--all", "the scope option, on a first run")
+	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+		t:answer(command)
+	end
+	t:answer("list", REPLY.list_all)
+	t:answer("ready")
+	t:answer("blocked")
+	eq(app.state.view, "list")
+	eq(app.state.cursor, "demo-r1", "the select option")
+	eq(app:focus(), "detail", "and its detail is open")
+	app:leave_detail()
+	app:scope("open")
+	app:select("demo-w0z")
+	app.state.folds["demo-e1"] = true
+	app.state.layout = "below"
+
+	-- The plugin restarts: the state is Rex's, the cache is new. The saved state wins over the options.
+	F.install()
+	local options = {}
+	for k, v in pairs(t.block.options) do
+		options[k] = v
+	end
+	options.layout = "side"
+	local again = setup({ state = t.block.state, options = options })
+	app = again:load()
+	eq(app.state.layout, "below", "the layout chosen with v, over the option")
+	eq(app.state.scope, "open")
+	eq(app.state.cursor, "demo-w0z")
+	eq(app.state.folds["demo-e1"], true)
+	eq(app.state.project.project_id, "p-1")
+
+	-- Another project under the same block: what was chosen there is forgotten.
+	F.install()
+	again = setup({ state = t.block.state, options = { dir = "/work/barn" } })
+	again.app:start()
+	eq(again.app.state.cursor, nil)
+	eq(next(again.app.state.folds), nil)
+end
+
+function tests.test_surface_of_the_key_table()
+	local t = setup()
+	for _, name in ipairs({
+		"focus",
+		"overlay",
+		"has_back",
+		"query",
+		"in_popup",
+		"wide",
+		"narrow",
+		"closed",
+		"target",
+		"move",
+		"edge",
+		"page",
+		"fold",
+		"fold_all",
+		"toggle_view",
+		"toggle_closed",
+		"other_pane",
+		"scope",
+		"open_detail",
+		"leave_detail",
+		"scroll",
+		"scroll_page",
+		"link",
+		"follow",
+		"back",
+		"search",
+		"clear_search",
+		"select",
+		"copy_id",
+		"refresh",
+		"close_block",
+		"write",
+		"open_overlay",
+		"overlay_key",
+		"close_overlay",
+	}) do
+		eq(type(t.app[name]), "function", name)
+	end
+	assert(t.app.keymap:command("claim"), "the key table")
+	-- A bad key setting is logged, and the table stands.
+	F.install()
+	setup({ settings = { keys = { nope = "x" } } })
+	eq(F.logs[1], "warn: beads.rex: keys.nope: unknown command")
+end
+
+local names = {}
+for name in pairs(tests) do
+	names[#names + 1] = name
+end
+table.sort(names)
+for _, name in ipairs(names) do
+	F.install()
+	local ok, err = pcall(tests[name])
+	if not ok then
+		error(name .. ": " .. tostring(err), 0)
+	end
+end
+print("app ok")

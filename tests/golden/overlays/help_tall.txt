@@ -1,0 +1,40 @@
+ Help                                                                 j k scroll · any other key closes
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Anywhere                                           List
+ esc          Step back                             j ↓          Move down
+ r ctrl+r     Refresh                               k ↑          Move up
+ q            Close the viewer                      g Home       First row
+ ? F1         Help                                  G End        Last row
+ v            Detail beside or below                ctrl+d PgDn  Page down
+                                                    ctrl+u PgUp  Page up
+ Selected issue                                     ↩            Open the detail
+ a            Claim                                 tab          Other pane
+ s            Set the status                        h ←          Fold, or go to the parent
+ p            Set the priority                      l →          Unfold, or go to the first child
+ X            Close, or reopen                      Z            Fold or unfold all
+ n ctrl+n     New issue                             t            Tree or list
+ y            Copy the ID                           1            Ready
+ .            Actions                               2            Open
+                                                    3            All
+ Detail                                             4            Closed
+ j ↓          Scroll down                           C            Show or hide closed
+ k ↑          Scroll up                             /            Search
+ ctrl+d PgDn  Scroll a page down
+ ctrl+u PgUp  Scroll a page up                      Overlay
+ ↩            Follow the link                       ↑            Choose the one above
+ tab          Next link                             ↓            Choose the one below
+ shift+tab    Previous link                         ↩            Accept
+ ⌫            Back                                  esc          Cancel
+                                                    tab          Next field
+
+ Legend
+ ● ready   ○ waiting   ◐ in progress   ◌ deferred   ✓ closed   ! blocked, or waits on an open issue
+ … being written   ▾ ▸ unfolded, folded
+ P0   P1   P2   P3   P4   priority, the most urgent first
+
+ beads.rex 0.1.0   Rex (version not known)   bd 1.4.1
+
+
+
+
+

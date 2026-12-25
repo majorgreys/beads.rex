@@ -1,0 +1,262 @@
+# beads.rex
+
+A viewer for [beads](https://github.com/gastownhall/beads) projects inside [Rex](https://www.superlogical.com/rex),
+as a popup or a pane. It shows the issues of the project you are working in as a tree or a list, with the selected
+issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
+
+```
+ beads  lighthouse     Ready ▏Open▕ All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   tree
+────────────────────────────────────────────────────┬───────────────────────────────────────────────────
+▌▾ ● light-k3  Relight the lamp      epic        P1 │ ● open · epic · P1                       light-k3
+   ├ ◐ .2      Order the replaceme…              P1 │ Relight the lamp
+   ├ ○ .3    ! Fit the lens                      P1 │ updated 10 d ago
+   └ ○ .4    ! Test the beam at ni…              P2 │ labels: lamp
+ ▾ ● light-t7  Make the tower safe…  epic        P2 │
+   ├ ● .1      Handrail is loose o…  bug         P0 │ Subtasks 0/3
+   └ ● .2      Repaint the gallery…              P3 │  ◐ light-k3.2  Order the replacement lens
+   ● light-z1  Sign off the harbou…  inspection  P2 │  ○ light-k3.3  Fit the lens
+   ● light-b2  Fog signal sounds t…  bug         P2 │  ○ light-k3.4  Test the beam at night
+   ● light-d4  Write the keeper's …              P3 │
+   ○ light-q5  Visitor log at the …  feature     P2 │
+   ◌ light-m9  Clear the gutters o…  chore       P4 │
+────────────────────────────────────────────────────┴───────────────────────────────────────────────────
+ ↩ detail · / search · a claim · s status · p priority · x close · n new · ? help           fresh · 1 s
+```
+
+Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time:
+
+```
+ light · Open ▾                 7 ready
+────────────────────────────────────────
+▌▾ ● k3  Relight the lamp            P1
+   ├ ◐ .2  Order the replacement l…  P1
+   ├ ○ .3 ! Fit the lens             P1
+   └ ○ .4 ! Test the beam at night   P2
+ ▾ ● t7  Make the tower safe for v…  P2
+   ├ ● .1  Handrail is loose on th…  P0
+   └ ● .2  Repaint the gallery rail  P3
+────────────────────────────────────────
+ ↩ open · / find · . actions · ? help
+```
+
+Both screens are the demo block on Rex Server 1.1.0-preview.4, as `rex capture` prints them, with the empty rows
+left out. The project in them is invented. `docs/assets/tapes/tour.sh` plays a short session in the demo, for a
+recording.
+
+beads.rex runs the stock `bd` and nothing else: it never opens the database or the `.beads` folder itself.
+Rex calls its Lua API for blocks experimental and has not documented it, so an update of Rex can break this plugin.
+It is unofficial, and made neither by the makers of beads nor by Superlogical, who make Rex.
+
+## Requirements
+
+- Rex Server 1.1.0-preview.4 or newer. `rex server status` prints the version of your server.
+- [beads](https://github.com/gastownhall/beads) 1.4 or newer, as `bd` on the PATH of your login shell, or anywhere
+  if you name it in the `bd` setting. An older bd gets a warning in the footer and is used all the same.
+
+## Install
+
+There is no release yet. The one-line install comes with the first one; until then you install from a checkout
+of this repository, which is then used where it is:
+
+```sh
+git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex
+sh ~/src/beads.rex/install.sh --from ~/src/beads.rex
+```
+
+Then choose Reload Config in Rex's command palette, or run `rex config reload`, and press `⌥⌘B` in a pane whose
+shell is inside a beads project.
+
+The script links `lua/beads` of the checkout into the folder of your `init.lua`, and adds these lines to the
+end of `init.lua`:
+
+```lua
+-- beads.rex begin
+local beads_ok, beads_err = pcall(function() require("beads").setup({}) end)
+if beads_ok then rex.bind("alt+cmd+b", "beads") else rex.log("error", "beads.rex did not load: " .. tostring(beads_err)) end
+-- beads.rex end
+```
+
+The `pcall` is there for your own config: if the plugin ever fails to load, Rex's log says why, the key stays
+unbound, and the rest of your `init.lua` runs as before.
+
+Then the script runs `rex config check`. If that finds an error, or does not list the plugin, everything is put
+back as it was; so it is when the script is stopped on the way. It refuses a Rex server older than
+1.1.0-preview.4 and a machine without `bd`. What you change between the two marks stays when you run it again.
+
+If your `init.lua` already names the key in a binding, the script leaves it to you and says so: the second line
+then only logs a plugin that did not load, and the viewer opens from the command palette until you bind a key.
+
+| Option | What it does |
+|---|---|
+| `--from PATH` | the checkout to use |
+| `--bd PATH` | checks that bd, and writes it into `setup({ bd = "PATH" })`, also into lines that are there already |
+| `--key CHORD` | binds that key in place of `alt+cmd+b`, in lines that it adds; lines that are there keep theirs |
+| `--uninstall` | removes the lines between the marks and the link. `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+
+### By hand
+
+```sh
+ln -s /path/to/beads.rex/lua/beads ~/.config/rex/beads
+```
+
+Add the lines above to `~/.config/rex/init.lua`, without the marks, and reload the config. Other bindings go
+beside the first one:
+
+```lua
+rex.bind("alt+cmd+b", "beads")                           -- a popup over the window
+rex.bind("alt+shift+cmd+b", "beads", { type = "pane" })  -- a pane beside the one in front
+```
+
+## Opening it
+
+The action `beads` opens the project of the folder that the focused terminal is in. Pressed again, it gives an
+open viewer the focus, and closes a popup that has it. A tab holds one popup and one pane at most. The action is in
+the command palette as Beads.
+
+A block can also be opened without the action, on any folder inside a project:
+
+```sh
+rex block new yt.lotus.beads.app '{"dir":"/path/to/project"}'
+```
+
+Every command of the viewer is a method of the block, so scripts and other plugins can call it:
+
+```sh
+rex block call -b BLOCK select '{"id":"proj-12"}'
+rex block call -b BLOCK close '{"id":"proj-12","reason":"Done"}'
+rex block call -b BLOCK new '{"title":"Order the hinges","type":"chore","priority":3}'
+```
+
+A write returns as soon as it is sent. What bd made of it comes as the block's `wrote` event.
+
+A method does what it is asked without a question. `x` in the viewer asks for a reason before it closes an issue
+and asks before it reopens one; `close` and `reopen` called as methods do neither. That holds for a key too: a
+chord that you bind to one of these methods with `rex.bind` closes or reopens the selected issue at once, with no
+reason and no question.
+
+## Keys
+
+`?` shows this list in the viewer, with your own keys in it.
+
+| Anywhere | |
+|---|---|
+| `esc` | step back: close a box, clear the search, leave the detail, close a popup |
+| `r` `ctrl+r` | refresh |
+| `?` `F1` | help |
+| `q` | close the viewer |
+| `v` | the detail beside the list or below it, in a block 100 columns wide and 24 lines tall |
+
+| List | |
+|---|---|
+| `j` `k` `↓` `↑` | move |
+| `g` `G` `Home` `End` | first and last row |
+| `ctrl+d` `ctrl+u` `PgDn` `PgUp` | a page down and up |
+| `↩` | open the detail |
+| `tab` | the other pane |
+| `h` `l` `←` `→` | fold or go to the parent, unfold or go to the first child |
+| `Z` | fold or unfold all |
+| `t` | tree or list |
+| `1` `2` `3` `4` | Ready, Open, All, Closed |
+| `C` | show or hide closed issues |
+| `/` | search |
+
+| The selected issue | |
+|---|---|
+| `a` | claim |
+| `s` | set the status |
+| `p` | set the priority |
+| `x` | close with a reason, or reopen |
+| `n` `ctrl+n` | new issue |
+| `y` | copy the ID |
+| `.` | actions |
+
+| Detail | |
+|---|---|
+| `j` `k` `ctrl+d` `ctrl+u` | scroll |
+| `tab` `shift+tab` | next and previous link |
+| `↩` | follow the link |
+| `⌫` | back |
+
+The mouse selects a row, presses a hint of the footer, a scope or the view's name in the header, and scrolls what
+is under it. A tap on a phone is a press.
+
+## Settings
+
+`setup()` takes these. A value that cannot be used is named in Rex's log, and its default stands.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `bd` | `"bd"` | a name that is looked for on the PATH of your login shell, or an absolute path; `~/` is your home folder |
+| `projects` | `{}` | `name = { dir = "/path" }` or `name = { beads_dir = "/path/.beads" }` |
+| `default_project` | none | the project of a block that is opened with no folder |
+| `scope` | `"open"` | `"ready"`, `"open"`, `"all"` or `"closed"`, until you choose another |
+| `view` | `"tree"` | `"tree"` or `"list"`, until you choose another |
+| `layout` | `"side"` | where a block 100 columns wide and 24 lines tall puts the detail: `"side"` by side with the list, or `"below"` it. A smaller block lays out as it always does. A block keeps what `v` chose |
+| `poll` | `{ focused = 5, unfocused = 15, idle = 60 }` | seconds between reads; `false` turns them off |
+| `keys` | `{}` | a command's name to a key or a list of keys, such as `{ close = "X" }` |
+| `popup` | `{ placement = "center", size = { width = 0.85, height = 0.85 } }` | where the popup opens, as fractions of the window |
+| `pane` | `{ placement = "right", size = { width = 64 } }` | `"left"` or `"right"`, and columns or a fraction |
+| `show_on_rest` | `true` | ask bd for the comments of the issue that the cursor rests on |
+
+The names of the commands for `keys` are the method names that `rex block inspect BLOCK` lists.
+
+## Tested with
+
+| | |
+|---|---|
+| Rex Server | 1.1.0-preview.4, on Linux |
+| bd | 1.4.1 |
+
+`tests/smoke.sh` is the run on a real server and a real bd, and `docs/verified.md` has what it found.
+
+## Limits
+
+- It polls. A change that someone else makes shows up after the next read, about 5 seconds while the viewer has
+  the focus. Rex has no way to watch a file.
+- One helper runs bd for all open viewers, one command at a time. A slow project holds up the reads of the others.
+  The keys never wait for bd.
+- A command that has waited for the helper for its time and ten seconds more is given up without being sent. A
+  read is asked again by the next poll; for a write the footer says `bd was busy; not sent — try again`. A command
+  that bd is already running is never cut short for the time it waited.
+- If the helper cannot run, the viewer says `slow mode` in the footer and runs bd itself. Then a read or a write
+  holds the keys until bd answers. `r` tries the helper again.
+- A write that got no answer in time may still have happened. The viewer says so and reads the issue again. It
+  never sends a write twice.
+- A write that you made just before you closed the viewer is still sent, also when it was waiting behind a read.
+  What bd answered is then in Rex's log, since there is no footer left to say it. Reloading the config or
+  stopping Rex ends the helper, and a write that was still waiting then is lost.
+- Fields are one line. A long description is written with `bd` or an editor.
+- There is no project switcher in the viewer: it opens on the project of the folder it was opened from.
+- A viewer that is hidden in another tab keeps reading, at the unfocused rate.
+- A phone and the clipboard have not been tried yet.
+
+## Something broken?
+
+The line at the bottom says why there are no issues, and what bd answered.
+
+To see whether the problem is in the viewer or between it and bd, open the demo. It has an invented project and
+never runs bd. In a terminal inside Rex:
+
+```sh
+rex block new yt.lotus.beads.demo
+```
+
+A bug report is most useful with: what you did and what happened, whether the demo does it too, the line that `?`
+shows at the end of help (the versions of beads.rex, Rex and bd), and the `setup()` call from your `init.lua`.
+
+## Development
+
+`make check` runs StyLua, ShellCheck and the tests, the same as CI. The tests run on LuaJIT with a fake Rex and a
+fake bd, and `tests/install_test.sh` runs the installer in throwaway homes with a stand-in `rex` and `bd`. None of
+them touches a Rex server or a beads project.
+
+`tests/smoke.sh` is run by hand. It drives the viewer on a Rex server in a container, with a real bd on a
+throwaway project; its first lines say what it needs.
+
+To work on the plugin in Rex, install it with `sh install.sh --from .` and run `rex config reload` after a change.
+
+`design/frames/` has the screens as character grids, and `docs/verified.md` what was checked on a real server.
+
+## License
+
+MIT

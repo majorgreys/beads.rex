@@ -1,0 +1,20 @@
+ beads  demo   Ready ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
+────────────────────────────────────────────────────────────────────────
+ ▾ ● demo-e1    Build the garden shed                       epic     P1
+   ├ ◐ .2       Pour the slab                                        P1
+   ├ ○ .3     ! Frame the walls                                      P2
+   └ ● .4       Fit the roof                                         P2
+   ● demo-p1    Paint the fence                             chore    P2
+   ● demo-d1    Order gravel                                         P2
+ ┌ Priority · demo-c2 ──────────┐t                          bug      P2
+ │ ▸ 0  P0                      │                                    P3
+ │   1  P1                      │                           feature  P1
+ │   2  P2                      │tle second line                     P2
+ │   3  P3                      │s                                   P2
+ │   4  P4                ←now  │                                    P3
+ └──────────────────────────────┘                                    P4
+▌▾ └ ○ demo-c2  Loop two                                             P4
+
+
+────────────────────────────────────────────────────────────────────────
+ ↩ accept · esc cancel                                      fresh · 3 s

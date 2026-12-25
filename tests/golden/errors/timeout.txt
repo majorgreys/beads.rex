@@ -1,0 +1,20 @@
+ beads  demo   Ready ▏Open▕ All  Closed
+────────────────────────────────────────────────────────────────────────
+
+ bd did not answer in 15 s.
+ The helper was restarted. Press r to try again.
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────
+ ↩ open · / search · n new · ? help

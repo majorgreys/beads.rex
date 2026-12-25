@@ -1,0 +1,300 @@
+[
+  {
+    "id": "demo-e1",
+    "title": "Build the garden shed",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "epic",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "labels": [
+      "garden"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-e1.2",
+    "title": "Pour the slab",
+    "description": "Mix on site.\nLevel it before noon.",
+    "status": "in_progress",
+    "priority": 1,
+    "issue_type": "task",
+    "assignee": "alex",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "labels": [
+      "concrete",
+      "outdoor"
+    ],
+    "dependencies": [
+      {
+        "issue_id": "demo-e1.2",
+        "depends_on_id": "demo-e1",
+        "type": "parent-child",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 2,
+    "comment_count": 2,
+    "parent": "demo-e1"
+  },
+  {
+    "id": "demo-e1.3",
+    "title": "Frame the walls",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-e1.3",
+        "depends_on_id": "demo-e1.2",
+        "type": "blocks",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-e1.3",
+        "depends_on_id": "demo-e1",
+        "type": "parent-child",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-e1"
+  },
+  {
+    "id": "demo-e1.4",
+    "title": "Fit the roof",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-e1.4",
+        "depends_on_id": "demo-e1.2",
+        "type": "discovered-from",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      },
+      {
+        "issue_id": "demo-e1.4",
+        "depends_on_id": "demo-e1",
+        "type": "parent-child",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-e1"
+  },
+  {
+    "id": "demo-p1",
+    "title": "Paint the fence",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "chore",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-d1",
+    "title": "Order gravel",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-d1",
+        "depends_on_id": "demo-x9",
+        "type": "blocks",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-r1",
+    "title": "Fix the water butt",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "bug",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-r1",
+        "depends_on_id": "demo-r2",
+        "type": "related",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-r2",
+    "title": "Clean the gutters",
+    "status": "open",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-c1",
+    "title": "Loop one",
+    "status": "open",
+    "priority": 4,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-c1",
+        "depends_on_id": "demo-c2",
+        "type": "parent-child",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-c2"
+  },
+  {
+    "id": "demo-c2",
+    "title": "Loop two",
+    "status": "open",
+    "priority": 4,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-c2",
+        "depends_on_id": "demo-c1",
+        "type": "parent-child",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0,
+    "parent": "demo-c1"
+  },
+  {
+    "id": "demo-h1",
+    "title": "Bad \u001b[31mred\u001b[0m \u202etitle\nsecond line",
+    "description": "Line one\r\nbell\u0007 \u2066here\u2069",
+    "status": "open",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "labels": [
+      "la\u001bbel"
+    ],
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-s1",
+    "title": "Check the drawings",
+    "status": "review",
+    "priority": 2,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-f1",
+    "title": "Plant the hedge",
+    "status": "deferred",
+    "priority": 3,
+    "issue_type": "task",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependency_count": 0,
+    "dependent_count": 0,
+    "comment_count": 0
+  },
+  {
+    "id": "demo-w0z",
+    "title": "Choose the door",
+    "description": "Oak or pine.",
+    "status": "open",
+    "priority": 1,
+    "issue_type": "feature",
+    "assignee": "sam",
+    "created_at": "2026-12-01T10:00:00Z",
+    "created_by": "demo",
+    "updated_at": "2026-12-02T10:00:00Z",
+    "dependencies": [
+      {
+        "issue_id": "demo-w0z",
+        "depends_on_id": "demo-e1.2",
+        "type": "blocks",
+        "created_at": "2026-12-01T10:00:00Z",
+        "created_by": "demo",
+        "metadata": "{}"
+      }
+    ],
+    "dependency_count": 1,
+    "dependent_count": 0,
+    "comment_count": 2
+  }
+]

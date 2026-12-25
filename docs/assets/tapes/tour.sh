@@ -1,0 +1,67 @@
+#!/bin/sh
+# A tour of the demo, for a recording: it opens the demo block beside the pane it runs in and presses the keys
+# of a short session, with a pause after each. Start a screen recorder on the Rex window, then, in a terminal
+# inside Rex:
+#
+#   sh docs/assets/tapes/tour.sh
+#
+# The demo's project is invented and lives in the block's memory: nothing here reaches bd or a real project.
+#
+#   REX            the rex to run (rex)
+#   TOUR_PAUSE     seconds after each key (1.2)
+#   TOUR_SESSION   a session to open the block in, when this does not run inside one
+set -eu
+
+rex=${REX:-rex}
+pause=${TOUR_PAUSE:-1.2}
+session=${TOUR_SESSION:+-s $TOUR_SESSION}
+
+# shellcheck disable=SC2086 # $rex and $session are words
+block=$($rex block new $session --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)
+[ -n "$block" ] || {
+	echo "tour: the demo block did not open. Is beads.rex installed, and is this a terminal inside Rex?" >&2
+	exit 1
+}
+echo "$block"
+
+key() {
+	for one in "$@"; do
+		# shellcheck disable=SC2086
+		$rex send-key -b "$block" "$one"
+		sleep "$pause"
+	done
+}
+
+# A word, a key a letter and no pause between them. send-key takes a bare capital for the key without shift.
+word() {
+	rest=$1
+	while [ -n "$rest" ]; do
+		char=${rest%"${rest#?}"}
+		rest=${rest#?}
+		case $char in
+		" ") char=space ;;
+		[[:upper:]]) char=shift+$(printf %s "$char" | tr '[:upper:]' '[:lower:]') ;;
+		esac
+		# shellcheck disable=SC2086
+		$rex send-key -b "$block" "$char"
+	done
+	sleep "$pause"
+}
+
+sleep 3
+key j j j         # down the tree
+key enter         # into the detail
+key ctrl+d ctrl+u # and through it
+key backspace
+key "[Slash]" # search
+word "lens"
+key esc esc
+key a # claim
+key s down enter # another status
+key n # a new issue
+word "Polish the brass"
+key enter
+key 1 3 2 # Ready, All, Open
+key t t   # a flat list and the tree again
+key "shift+[Slash]" # help
+key esc

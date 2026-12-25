@@ -1,0 +1,69 @@
+{
+  "built_in_statuses": [
+    {
+      "category": "active",
+      "description": "Demo open",
+      "icon": "\u25cb",
+      "name": "open"
+    },
+    {
+      "category": "wip",
+      "description": "Demo in_progress",
+      "icon": "\u25d0",
+      "name": "in_progress"
+    },
+    {
+      "category": "wip",
+      "description": "Demo blocked",
+      "icon": "\u25cf",
+      "name": "blocked"
+    },
+    {
+      "category": "frozen",
+      "description": "Demo deferred",
+      "icon": "\u2744",
+      "name": "deferred"
+    },
+    {
+      "category": "done",
+      "description": "Demo closed",
+      "icon": "\u2713",
+      "name": "closed"
+    },
+    {
+      "category": "frozen",
+      "description": "Demo pinned",
+      "icon": "\ud83d\udccc",
+      "name": "pinned"
+    },
+    {
+      "category": "wip",
+      "description": "Demo hooked",
+      "icon": "\u25c7",
+      "name": "hooked"
+    }
+  ],
+  "custom_statuses": [
+    {
+      "category": "unspecified",
+      "name": "bare"
+    },
+    {
+      "category": "frozen",
+      "name": "parked"
+    },
+    {
+      "category": "active",
+      "name": "review"
+    },
+    {
+      "category": "done",
+      "name": "shipped"
+    },
+    {
+      "category": "wip",
+      "name": "testing"
+    }
+  ],
+  "schema_version": 1
+}
