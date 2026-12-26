@@ -54,6 +54,7 @@ local ACTIONS = {
 	"close_overlay",
 	"close_block",
 	"refresh",
+	"to_blocker",
 }
 
 local function fake(state)
@@ -96,6 +97,9 @@ local function fake(state)
 	end
 	function app:narrow()
 		return self.state.narrow == true
+	end
+	function app:waits()
+		return self.state.waits == true
 	end
 	function app:closed(issue)
 		return issue.status == "closed"
@@ -148,7 +152,7 @@ local function test_table_matches_spec()
 		sorted_keys(km, "list"),
 		spec("j k up down g G home end ctrl+d ctrl+u pageup pagedown enter tab h l left right Z t 1 2 3 4 C /")
 	)
-	eq(sorted_keys(km, "issue"), spec("a s p x n ctrl+n y ."))
+	eq(sorted_keys(km, "issue"), spec("a b s p x n ctrl+n y ."))
 	eq(sorted_keys(km, "detail"), spec("j k up down ctrl+d ctrl+u pageup pagedown tab shift+tab enter backspace"))
 	eq(sorted_keys(km, "overlay"), spec("up down enter tab esc"))
 end
@@ -187,6 +191,7 @@ local function test_list_and_detail_keys_call_the_app()
 		{ ".", "open_overlay picker {id=demo-1,what=actions}" },
 		{ "?", "open_overlay help {}" },
 		{ "r", "refresh" },
+		{ "b", "to_blocker demo-1" },
 		{ "q", "close_block" },
 	}
 	for _, case in ipairs(want) do
@@ -473,6 +478,20 @@ local function hint(app, context, name)
 	end
 end
 
+local function test_blocker_hint_only_when_blocked()
+	local app = fake({ waits = true })
+	for _, context in ipairs({ "list", "detail" }) do
+		local one = hint(app, context, "blocker")
+		eq(one.key .. " " .. one.label, "b blocker", context)
+		eq(one.prio, 4, context)
+	end
+	app.state.narrow, app.state.focus = true, "detail"
+	eq(hint(app, "detail", "blocker").prio, 6)
+	app.state.waits = false
+	eq(hint(app, "detail", "blocker"), nil)
+	eq(hint(app, "list", "blocker"), nil)
+end
+
 local function test_hints()
 	local app = fake({ wide = true })
 	eq(hint_names(app, "list"), "open search claim set_status set_priority close new help")
@@ -731,6 +750,7 @@ test_letter_same_meaning_everywhere()
 test_repeat_guard()
 test_overlay_takes_every_key()
 test_esc_ladder()
+test_blocker_hint_only_when_blocked()
 test_hints()
 test_hidden_commands()
 test_shift_slash_is_help()

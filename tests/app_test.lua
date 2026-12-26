@@ -1661,6 +1661,87 @@ function tests.test_project_change_forgets_section_folds()
 	eq(again.app.state.folds["#in_progress"], nil)
 end
 
+-- demo-k4 waits on demo-k3, which waits on demo-k2, which waits on nothing.
+local function chained(opts)
+	local list = {}
+	for n = 2, 4 do
+		local row = { id = "demo-k" .. n, title = "Link " .. n, status = "open", priority = 2, issue_type = "task" }
+		if n > 2 then
+			row.dependencies = { { issue_id = row.id, depends_on_id = "demo-k" .. n - 1, type = "blocks" } }
+		end
+		list[#list + 1] = row
+	end
+	local t = setup(opts)
+	local app = t.app
+	app:start()
+	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+		t:answer(command)
+	end
+	t:answer("list", rex.json.encode(list))
+	t:answer("ready", "[]")
+	t:answer("blocked", "[]")
+	return t, app
+end
+
+function tests.test_b_walks_and_esc_returns()
+	local t, app = chained({ options = { dir = "/work/demo", mode = "popup" } })
+	app:select("demo-k4")
+	press(app, "b")
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-k3")
+	eq(table.concat(app.state.detail.back, " "), "demo-k4")
+	-- The issue that was left is asked for too, so that the way back has its long text.
+	eq(t:waiting("show")[1].args[2], "demo-k4")
+	press(app, "b")
+	eq(app.state.detail.id, "demo-k2")
+	eq(table.concat(app.state.detail.back, " "), "demo-k4 demo-k3")
+	press(app, "esc")
+	press(app, "esc")
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-k4")
+	eq(app:has_back(), false)
+	press(app, "esc")
+	eq(app:focus(), "list")
+	eq(app.state.cursor, "demo-k4")
+	eq(t.block.asked_to_close, nil)
+	press(app, "esc")
+	eq(t.block.asked_to_close, true)
+	assert(table.concat(t.block.events, " "):find("opened id=demo-k3", 1, true), "opened is emitted")
+end
+
+function tests.test_b_with_nothing_to_wait_on()
+	local t, app = chained()
+	app:select("demo-k2")
+	eq(app:waits("demo-k2"), false)
+	eq(app:waits("demo-k3"), true)
+	eq(app:waits(), false)
+	press(app, "b")
+	eq(t:toast(), "nothing to wait on")
+	eq(app:focus(), "list")
+	eq(app.state.detail.id, "demo-k2")
+	eq(#app.state.detail.back, 0)
+	local done, why = app:to_blocker("demo-k2")
+	eq(done, nil)
+	eq(why, "nothing to wait on")
+	done, why = app.keymap:run(app, "blocker", { id = "demo-k2" })
+	eq(done, nil)
+	eq(why, "nothing to wait on")
+	eq(app.keymap:run(app, "blocker", { id = "demo-k3" }), true)
+	eq(app.state.detail.id, "demo-k2")
+	eq(table.concat(app.state.detail.back, " "), "demo-k3")
+end
+
+function tests.test_b_reaches_filtered_blocker()
+	local _, app = focused()
+	app:search("Frame")
+	eq(rows.find(app.cache.rows, "demo-e1.2"), nil, "the search hides the blocker")
+	eq(app.cache.rows[1].key .. " " .. app.cache.rows[1].count, "#blocked 1", "the matches only")
+	app:select("demo-e1.3")
+	press(app, "b")
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-e1.2")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

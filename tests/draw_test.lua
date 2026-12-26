@@ -264,6 +264,18 @@ local function test_header_counts_in_focus()
 	eq(hits[#hits].x2 - hits[#hits].x1 + 1, 4)
 end
 
+local function test_blocker_hint_in_the_footer()
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	assert(app:select("demo-e1.3"))
+	local _, screen = t:screen(104, 24)
+	has(line(screen, 24), " · b blocker · ")
+	assert(app:select("demo-r2"))
+	_, screen = t:screen(104, 24)
+	hasnt(line(screen, 24), "blocker")
+end
+
 local OLD = '{"data":{"version":"1.3.0"},"schema_version":1}'
 
 -- demo-h1 asks for somebody, so that every section is there.
@@ -551,7 +563,7 @@ local function test_footer_trims_by_prio()
 	end
 	eq(by_label.back, nil)
 	eq(by_label.actions, nil)
-	order = { "status", "close", "more", "help", "follow", "next link", "priority", "new" }
+	order = { "status", "close", "more", "help", "follow", "blocker", "next link", "priority", "new" }
 	for i = 2, #order do
 		assert(by_label[order[i - 1]] > by_label[order[i]], order[i] .. " goes before " .. order[i - 1])
 	end
@@ -560,13 +572,13 @@ local function test_footer_trims_by_prio()
 	eq(footer(30), " s status · x close · . more")
 	eq(footer(20), " s status · x close")
 	-- A wider detail is as it was: links first, and the way back.
-	eq(footer(72), " ↩ follow · tab next link · ⌫ back · x close · ? help")
+	eq(footer(72), " ↩ follow · tab next link · ⌫ back · b blocker · ? help")
 	given = hints_given(t, 72, 20)
 	by_label = {}
 	for _, hint in ipairs(given) do
 		by_label[hint.label] = hint.priority
 	end
-	order = { "help", "back", "follow", "next link", "close", "status", "priority", "new" }
+	order = { "help", "back", "follow", "blocker", "next link", "close", "status", "priority", "new" }
 	for i = 2, #order do
 		assert(by_label[order[i - 1]] > by_label[order[i]], order[i] .. " goes before " .. order[i - 1])
 	end
@@ -1155,6 +1167,7 @@ test_golden_narrow()
 test_focus_scope_sections()
 test_golden_focus_sizes()
 test_header_counts_in_focus()
+test_blocker_hint_in_the_footer()
 test_error_screens()
 test_no_project()
 test_first_frame()

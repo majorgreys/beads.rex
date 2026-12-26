@@ -1149,9 +1149,47 @@ function App:link(delta)
 	self:redraw()
 end
 
+-- From the issue in the detail to another, with the way back.
+local function walk_to(self, id)
+	local cache, shown = self.cache, self.state.detail
+	shown.back[#shown.back + 1] = shown.id
+	shown.id, shown.scroll, cache.link = id, 0, nil
+	cache.gone[id] = nil
+	self:want_show(id, not cache.store.by_id[id])
+	self.block:emit("opened", { id = id })
+	self:redraw()
+end
+
+-- Whether the issue that the keys act on, or the one with that ID, waits on another.
+function App:waits(id)
+	local one = self:target(id)
+	return one ~= nil and #store.open_blockers(self.cache.store, one.id) > 0
+end
+
+-- To the first thing that the issue waits on. The store says what that is, so a search does not hide it.
+function App:to_blocker(id)
+	local state, cache = self.state, self.cache
+	local one = self:target(id)
+	local blocker = one and store.open_blockers(cache.store, one.id)[1]
+	if not blocker then
+		self:say("nothing to wait on")
+		return nil, "nothing to wait on"
+	end
+	-- From the list, or about another issue: the detail of the one that waits comes first, to go back to.
+	if state.focus ~= "detail" or state.detail.id ~= one.id then
+		state.focus = "detail"
+		if state.detail.id ~= one.id then
+			state.detail = { id = one.id, scroll = 0, back = {} }
+		end
+		cache.gone[one.id] = nil
+		self:want_show(one.id)
+	end
+	walk_to(self, blocker)
+end
+
 -- Enter in the detail: to the issue that the chosen link names. With no link chosen, the first one is.
 function App:follow()
-	local cache, shown = self.cache, self.state.detail
+	local cache = self.cache
 	local built = self:detail()
 	local link = built and cache.link and built.links[cache.link]
 	if not link then
@@ -1160,12 +1198,7 @@ function App:follow()
 		-- A web link: the terminal opens those.
 		return
 	end
-	shown.back[#shown.back + 1] = shown.id
-	shown.id, shown.scroll, cache.link = link.id, 0, nil
-	cache.gone[link.id] = nil
-	self:want_show(link.id, not cache.store.by_id[link.id])
-	self.block:emit("opened", { id = link.id })
-	self:redraw()
+	walk_to(self, link.id)
 end
 
 function App:back()

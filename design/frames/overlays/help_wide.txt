@@ -8,17 +8,17 @@
  v            Detail beside or below                ctrl+d PgDn  Page down
                                                     ctrl+u PgUp  Page up
  Selected issue                                     ↩            Open the detail
- a            Claim                                 tab          Other pane
- s            Set the status                        h ←          Fold, or go to the parent
- p            Set the priority                      l →          Unfold, or go to the first child
- X            Close, or reopen                      Z            Fold or unfold all
- n ctrl+n     New issue                             t            Tree or list
- y            Copy the ID                           1            Focus
- .            Actions                               2            Open
-                                                    3            All
- Detail                                             4            Closed
- j ↓          Scroll down                           C            Show or hide closed
- k ↑          Scroll up                             /            Search
- ctrl+d PgDn  Scroll a page down
- ctrl+u PgUp  Scroll a page up                      Overlay
- ↩            Follow the link                       ↑            Choose the one above
+ b            Go to the blocker                     tab          Other pane
+ a            Claim                                 h ←          Fold, or go to the parent
+ s            Set the status                        l →          Unfold, or go to the first child
+ p            Set the priority                      Z            Fold or unfold all
+ X            Close, or reopen                      t            Tree or list
+ n ctrl+n     New issue                             1            Focus
+ y            Copy the ID                           2            Open
+ .            Actions                               3            All
+                                                    4            Closed
+ Detail                                             C            Show or hide closed
+ j ↓          Scroll down                           /            Search
+ k ↑          Scroll up
+ ctrl+d PgDn  Scroll a page down                    Overlay
+ ctrl+u PgUp  Scroll a page up                      ↑            Choose the one above

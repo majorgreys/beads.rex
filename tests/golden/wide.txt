@@ -21,4 +21,4 @@
                                                     │ Notes
                                                     │ Ask the ]8;;xyard.
 ────────────────────────────────────────────────────┴───────────────────────────────────────────────────
- ↩ detail · / search · s status · p priority · x close · n new · ? help                     fresh · 4 s
+ ↩ detail · / search · b blocker · s status · p priority · x close · n new · ? help         fresh · 4 s

@@ -357,7 +357,10 @@ function tests.test_picker_hotkeys_and_now()
 
 	-- The actions menu: what applies to this issue, each under its own key. It has an assignee, so no claim.
 	t:press(".")
-	eq(hotkeys(app), "s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list")
+	eq(
+		hotkeys(app),
+		"b=Go to the blocker s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list"
+	)
 	t:press("y")
 	eq(app:overlay(), nil)
 	eq(t.block.copied, "demo-w0z")
@@ -369,7 +372,10 @@ function tests.test_picker_hotkeys_and_now()
 	eq(app:overlay(), nil)
 	assert(app:select("demo-d1"))
 	t:press(".")
-	eq(hotkeys(app), "a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list")
+	eq(
+		hotkeys(app),
+		"b=Go to the blocker a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list"
+	)
 	t:press("a")
 	eq(t:argvs(), "update demo-d1 --claim --json")
 end
@@ -840,6 +846,7 @@ end
 function tests.test_picker_with_nothing_to_choose()
 	local none = {}
 	for _, name in ipairs({
+		"blocker",
 		"claim",
 		"set_status",
 		"set_priority",

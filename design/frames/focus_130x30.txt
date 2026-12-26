@@ -27,4 +27,4 @@
                                                     │
                                                     │
 ────────────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────
- ↩ detail · / search · a claim · s status · p priority · x close · n new · ? help                                     fresh · 4 s
+ ↩ detail · / search · b blocker · a claim · s status · p priority · x close · n new · ? help                         fresh · 4 s

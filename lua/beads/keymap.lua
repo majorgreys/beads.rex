@@ -237,6 +237,23 @@ local COMMANDS = {
 
 	-- The selected issue.
 	{
+		"blocker",
+		"Go to the blocker",
+		{ "b" },
+		"issue",
+		function(app, args)
+			return app:to_blocker(id_of(app, args))
+		end,
+		hint = "blocker",
+		hint_when = function(app)
+			return app:waits()
+		end,
+		prio = 4,
+		narrow_prio = 6,
+		args = ID,
+		valid = has_issue,
+	},
+	{
 		"claim",
 		"Claim",
 		{ "a" },
