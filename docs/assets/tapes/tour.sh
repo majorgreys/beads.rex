@@ -10,6 +10,7 @@
 #   REX            the rex to run (rex)
 #   TOUR_PAUSE     seconds after each key (1.2)
 #   TOUR_SESSION   a session to open the block in, when this does not run inside one
+#   TOUR_BLOCK     a demo block that is open already, to drive in place of a new one
 set -eu
 
 rex=${REX:-rex}
@@ -17,7 +18,7 @@ pause=${TOUR_PAUSE:-1.2}
 session=${TOUR_SESSION:+-s $TOUR_SESSION}
 
 # shellcheck disable=SC2086 # $rex and $session are words
-block=$($rex block new $session --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)
+block=${TOUR_BLOCK:-$($rex block new $session --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)}
 [ -n "$block" ] || {
 	echo "tour: the demo block did not open. Is beads.rex installed, and is this a terminal inside Rex?" >&2
 	exit 1
@@ -27,7 +28,7 @@ echo "$block"
 key() {
 	for one in "$@"; do
 		# shellcheck disable=SC2086
-		$rex send-key -b "$block" "$one"
+		$rex send-key $session -b "$block" "$one"
 		sleep "$pause"
 	done
 }
@@ -43,7 +44,7 @@ word() {
 		[[:upper:]]) char=shift+$(printf %s "$char" | tr '[:upper:]' '[:lower:]') ;;
 		esac
 		# shellcheck disable=SC2086
-		$rex send-key -b "$block" "$char"
+		$rex send-key $session -b "$block" "$char"
 	done
 	sleep "$pause"
 }
@@ -57,7 +58,7 @@ key b             # to what it waits on
 key esc esc       # back to the issue, and to the list
 key "[Slash]" # search
 word "lens"
-key esc esc
+key esc # one esc ends the search; in a popup a second one would close it
 key a # claim
 key s down enter # another status
 key n # a new issue

@@ -509,6 +509,31 @@ function tests.test_numbers_are_numbers()
 	eq(settings.validate({ pane = { size = { width = huge } } }).pane.size.width, 64)
 end
 
+-- A plugin manager such as clutch.rex finds require("beads") with a loader of its own, and Rex looks the block's
+-- module up in package.path alone: the plugin's lua folder is on it while rex.plugin runs, and only then.
+function tests.test_rex_finds_the_block_module_beside_init()
+	eq(tasks.lua_root("@/data/clutch/beads.rex/lua/beads/init.lua"), "/data/clutch/beads.rex/lua/")
+	eq(tasks.lua_root("@lua/beads/init.lua"), nil, "relative, as in these tests")
+	eq(tasks.lua_root("@beads/init.lua"), nil, "relative to the config root, as install.sh links it")
+
+	local file = assert(os.getenv("PWD")) .. "/lua/beads/init.lua"
+	local loaded = assert(loadfile(file))()
+	install()
+	local seen
+	rex.plugin = function(entry)
+		seen = package.path
+		plugins[#plugins + 1] = entry
+	end
+	local before = package.path
+	loaded.setup({})
+	eq(#plugins, 1, "declared")
+	local root = file:gsub("beads/init%.lua$", "")
+	assert(seen:find(root .. "?.lua", 1, true), "package.path while declaring: " .. seen)
+	assert(seen:find(root .. "?/init.lua", 1, true), "package.path while declaring: " .. seen)
+	eq(seen:sub(1, #before), before, "the user's own paths stay first")
+	eq(package.path, before, "package.path afterwards")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

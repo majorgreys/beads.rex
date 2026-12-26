@@ -4,6 +4,10 @@ A viewer for [beads](https://github.com/gastownhall/beads) projects inside [Rex]
 as a popup or a pane. It shows the issues of the project you are working in as a tree or a list, with the selected
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
+<p align="center">
+  <img alt="beads.rex opens in a popup over a shell in the demo project lighthouse. Focus shows what needs you, what is in progress, what is ready and what is blocked. The sections fold, a blocked issue opens, and b goes to the issue it waits on. A search for “lens” narrows the list. An issue is claimed and gets another status, and a new issue “Polish the brass” is created. Then the All and Open lists, a flat list and the tree, and the help." src="https://raw.githubusercontent.com/majorgreys/beads.rex/media/popup-light.gif" width="880">
+</p>
+
 ```
  beads  lighthouse    ▏Focus▕ Open  All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   list
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
@@ -77,20 +81,11 @@ It is unofficial, and made neither by the makers of beads nor by Superlogical, w
 curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh
 ```
 
-This puts the latest release in `~/.local/share/rex/beads.rex`; run it again to update. The options below go
-after `sh -s --`, as in `… | sh -s -- --bd ~/.local/bin/bd`. To work from a checkout of your own instead, which is
-then used where it is:
-
-```sh
-git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex
-sh ~/src/beads.rex/install.sh --from ~/src/beads.rex
-```
-
 Then choose Reload Config in Rex's command palette, or run `rex config reload`, and press `⌥⌘B` in a pane whose
 shell is inside a beads project.
 
-The script links `lua/beads` of the checkout into the folder of your `init.lua`, and adds these lines to the
-end of `init.lua`:
+The script checks out the latest release into `~/.local/share/rex/beads.rex` (under `$XDG_DATA_HOME` when that is
+set), links its `lua/beads` into the folder of your `init.lua`, and adds these lines to the end of `init.lua`:
 
 ```lua
 -- beads.rex begin
@@ -104,17 +99,80 @@ unbound, and the rest of your `init.lua` runs as before.
 
 Then the script runs `rex config check`. If that finds an error, or does not list the plugin, everything is put
 back as it was; so it is when the script is stopped on the way. It refuses a Rex server older than
-1.1.0-preview.4 and a machine without `bd`. What you change between the two marks stays when you run it again.
+1.1.0-preview.4 and a machine without `bd`. Run it again to update to the newest release: what you change between
+the two marks stays. A checkout with changes of yours is left as it is.
 
 If your `init.lua` already names the key in a binding, the script leaves it to you and says so: the second line
 then only logs a plugin that did not load, and the viewer opens from the command palette until you bind a key.
 
+Options go after `sh -s --`, as in `curl -fsSL …/install.sh | sh -s -- --key alt+cmd+t`:
+
 | Option | What it does |
 |---|---|
-| `--from PATH` | the checkout to use |
+| `--from PATH` | uses a checkout that you keep yourself, where it is, in place of the release |
 | `--bd PATH` | checks that bd, and writes it into `setup({ bd = "PATH" })`, also into lines that are there already |
 | `--key CHORD` | binds that key in place of `alt+cmd+b`, in lines that it adds; lines that are there keep theirs |
-| `--uninstall` | removes the lines between the marks and the link. `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+| `--uninstall` | removes the lines between the marks, the link, and the release checkout unless it has changes of yours (never a checkout of `--from`). `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+
+To remove it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh -s -- --uninstall
+```
+
+### With your agent
+
+Paste this into your coding agent:
+
+```text
+Set up beads.rex for me. It shows the issues of a beads (bd) project inside the Rex terminal.
+
+Read https://raw.githubusercontent.com/majorgreys/beads.rex/main/README.md first. Change nothing before my yes in step 4.
+
+1. Check that the Rex server is 1.1.0-preview.4 or newer ("rex server status") and that bd 1.4 or newer is on my PATH. If one is missing or too old, tell me and stop.
+2. Read install.sh and my init.lua. "rex config --help" says where it is.
+3. Ask me which views I want: the popup, a pane, or both. Suggest a key for each that is free in my init.lua and in the defaults: https://www.superlogical.com/rex/docs/reference/mac-actions.md
+4. Tell me what install.sh will do and which lines it adds. After my yes, run it, with --key for the key I chose.
+5. If I wanted a pane too, add its rex.bind line below the installer's lines, then run "rex config check". If it finds no error, run "rex config reload".
+6. Tell me to press the key in a pane whose shell is inside a beads project, and ask me whether my issues show up.
+```
+
+### With Amber
+
+With [Amber](https://github.com/rawnly/amber) set up in your `init.lua`, add beads.rex to its plugins and bind a
+key below:
+
+```lua
+amber.setup({
+  plugins = {
+    { "majorgreys/beads.rex", opts = {} },
+  },
+})
+rex.bind("alt+cmd+b", "beads")
+```
+
+Then run `amber install`, which clones it and reloads Rex. Options go in `opts`, as they would in `setup()`.
+
+### With clutch.rex
+
+With [clutch.rex](https://github.com/kevinswiber/clutch.rex) set up, save this as `plugins/beads.lua` beside your
+`init.lua`, and put the `rex.bind("alt+cmd+b", "beads")` line in `init.lua`:
+
+```lua
+return { "majorgreys/beads.rex", opts = {} }
+```
+
+Then run Plugins: Install from the command palette. Keep `opts`, even empty: without it clutch.rex loads the plugin
+without calling its `setup`, and nothing opens.
+
+### From a checkout
+
+To work on beads.rex, or to follow `main`:
+
+```sh
+git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex
+sh ~/src/beads.rex/install.sh --from ~/src/beads.rex
+```
 
 ### By hand
 
@@ -311,7 +369,22 @@ throwaway project; its first lines say what it needs.
 
 To work on the plugin in Rex, install it with `sh install.sh --from .` and run `rex config reload` after a change.
 
-`design/frames/` has the screens as character grids, and `docs/verified.md` what was checked on a real server.
+`tests/golden/` has the screens as character grids, which the tests compare against; after a change to what is
+drawn, `GOLDEN=write luajit tests/draw_test.lua` (or `overlays_test.lua`) writes them again, and the diff shows
+what changed.
+`docs/verified.md` has what was checked on a real server.
+
+## Thanks
+
+beads.rex draws on these public projects:
+
+- [things.rex](https://github.com/nikbrunner/things.rex) by nikbrunner (MIT): the one-line install and the setup
+  prompt for coding agents follow its README.
+- [Amber](https://github.com/rawnly/amber) by rawnly and [clutch.rex](https://github.com/kevinswiber/clutch.rex) by
+  kevinswiber (both Apache-2.0), the plugin managers it installs with. Amber's guide to writing plugins says how Rex
+  finds the module of a block plugin.
+- [beads](https://github.com/gastownhall/beads), whose `bd` it runs, and [Rex](https://www.superlogical.com/rex),
+  the terminal it runs in.
 
 ## License
 

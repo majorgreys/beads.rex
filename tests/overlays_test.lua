@@ -193,7 +193,7 @@ function T:toast()
 end
 
 local function golden(name, screen)
-	-- GOLDEN=write takes the screen as the golden one; design/frames gets a copy by hand.
+	-- GOLDEN=write takes the screen as the golden one.
 	if os.getenv("GOLDEN") == "write" then
 		local file = assert(io.open("tests/golden/" .. name .. ".txt", "w"))
 		file:write(screen .. "\n")
