@@ -953,3 +953,39 @@ The Linux bd named above. The first `bd version` there also made `~/.beads/event
 new timestamp (above). About 100 more zombie processes hang off pid 1, which does not reap them, until the container restarts.
 `init.lua` has the md5 it had, the pid 1 server was not restarted and has its one session and four
 plugins, and `docs/probes/rig-cleanup.sh` leaves `~/.bash_history` alone.
+
+## Panes, files and the clipboard
+
+Checked on 25 Dec 2026 on the container's Rex Server 1.1.0-preview.4, session `still-valley` with two tabs, the
+Mac app (Rex 1.0.3-snapshot.2524) attached over TCP. The probe is `docs/probes/panes-probe.lua`, a block type
+`yt.probe.panes.block`; its action is `docs/probes/panes-action.lua`, which `init.lua` requires. Most keys were
+sent with `rex block send-key` and read from the server log; `c`, `3`, `4`, `5`, `6` and the shortcut were pressed in
+the Mac app, with Tahir watching.
+
+| Question | Finding | What Tasks 3–5 do |
+|---|---|---|
+| **session ID source** | From a key, timer or focus callback, `rex.session.view{}` and `rex.session.list_blocks{}` with no `session_id` answer the block's own session (7 ms and 12 ms the first time, under 1 ms and 3.4 ms after). `self` has `id`, `options` and `state` only; the key event is `{key="s" text="s"}`. The fallback, `ctx.session_id` put into the block's options by the action, also works | Call both without a session ID; read it from `view{}.session_id` where a key is needed |
+| **block_id type** | A string, `"block:01a2…"` | Store it as a string |
+| **terminal filter** | Each `list_blocks` entry has `block_id`, `creator_name`, `drop`, `flavor`, `host_id`, `label`, `layer_id`, `owner` (`client:…`, absent when no app shows it), `placement`, `ui`, `window_id`. Blocks of every tab are listed. A terminal has `ui = {"terminal"}` and a flavor starting `com.superlogical.terminal`; there is no `cwd` | A placed terminal: `placement == "placed"` and `ui` contains `"terminal"`, not `self.id` |
+| **label field** | `label`, and for terminals it is mostly `shell` | Show the folder beside the label |
+| **folder cost** | `rex.block.call(<terminal>, "process")` answers the folder (`/home/tb/sifu-copy`) in 0.5–1.2 ms a terminal, 1.7 ms for two | The picker shows each terminal's folder |
+| **state folder** | `os.getenv` is a function; `XDG_STATE_HOME` is not set on the container, `HOME` is `/home/tb`; `rex.fs.home_dir()` answers `/home/tb` | `$XDG_STATE_HOME`, else `rex.fs.home_dir() .. "/.local/state"` |
+| **mkdir** | One `rex.fs.mkdir` makes two missing levels; `write`, `read`, `exists` and `remove` all answer `true` or the text, in under 3 ms | One call |
+| **focus** | `rex.session.focus_block{block_id}` from a key callback answers `{revision=…}`. For a terminal in the viewer's own tab, the Mac focuses it (typing goes there). For a terminal in another tab, the server makes it that tab's focused block and, from a CLI key, the active tab, but **the Mac stays on the tab it shows**. `rex.client.queue(action, args)` takes an action name (a string) and fails from a block callback, also as its first call: `no client in scope to perform`, so `session.select` and `client.tab.goto` cannot be asked for | `w` reaches terminals of the viewer's own tab only (Tahir's ruling, below) |
+| **callbacks that may call rex.session** | key, `self:after` timer (0.5 ms) and `on.focus` (0.6 ms) | Refresh links on focus and on a timer |
+| **session ID after a restart** | Unchanged by `docker restart`; blocks and their IDs survive it too (the probe kept `block:…564684`) | The links file is keyed by session ID |
+| **block IDs** | A closed block's ID leaves `list_blocks`; a new block gets a new ID (8 opens, none reused) | A link whose block is not listed is dead |
+| **dead sessions** | `view` or `list_blocks` with a gone ID fails with `session … not found (status=404 code=session_not_found)`; `focus_block` on a gone block with `… not found in any window (code=not_found)` | Prune a session's links on `session_not_found` |
+| **popup after `w`** | Only one way keeps the viewer: `focus_block`, then `rex.session.set_layer_state{layer_id = <the popup's layer>, state = "minimized"}`, in the same key callback. The popup leaves the screen (on the Mac it becomes a chip at the bottom right) and the action's `set_layer_state{state = "normal", focus = true}` brings back the same block with its state. `close_layer` and `self:close()` close the block (the action then makes a new one); `close_layer` first ends the callback's block before the focus call; `state = "hidden"` is refused: `state must be 'normal' or 'minimized'` | `w` from a popup: focus, then minimize. The action, pressed on a minimized viewer, restores it |
+| **clipboard** | `self:copy(text)` from a key pressed in the Mac app puts the text on the Mac's clipboard (`probe 1798253598` pasted into a shell). From a key sent by the CLI the Mac's clipboard is unchanged: the copy goes to the client that pressed the key | `Y` copies with `self:copy` |
+
+Two more things found on the way:
+
+- An action declared with `rex.action` inside a plugin's module does not exist (`no action named "probe_panes"`), and a
+  `rex.bind` to it does nothing. Declared from `init.lua`, it works.
+- The Mac app does not use the container server's `rex.bind` keys: `rex keymap` there lists `alt+cmd+p` and
+  `alt+cmd+b`, but pressed in the Mac app ⌥⌘P went to the shell as `ESC p`. The action by name (`rex do`, the
+  command palette) works. The README says so.
+
+beads.rex's action today closes an open popup with `close_layer`, which throws the viewer away; it should minimize
+it instead, as above.
