@@ -342,6 +342,15 @@ drawn, `GOLDEN=write luajit tests/draw_test.lua` (or `overlays_test.lua`) writes
 what changed.
 `docs/verified.md` has what was checked on a real server.
 
+## Thanks
+
+beads.rex draws on these public projects:
+
+- [things.rex](https://github.com/nikbrunner/things.rex) by nikbrunner (MIT): the one-line install and the setup
+  prompt for coding agents follow its README.
+- [beads](https://github.com/gastownhall/beads), whose `bd` it runs, and [Rex](https://www.superlogical.com/rex),
+  the terminal it runs in.
+
 ## License
 
 MIT
