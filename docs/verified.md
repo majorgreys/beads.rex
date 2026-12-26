@@ -956,13 +956,15 @@ plugins, and `docs/probes/rig-cleanup.sh` leaves `~/.bash_history` alone.
 
 ## Panes, files and the clipboard
 
+Pane links did not ship in 0.1.0; the last column says what a later version would use.
+
 Checked on 25 Dec 2026 on the container's Rex Server 1.1.0-preview.4, session `still-valley` with two tabs, the
 Mac app (Rex 1.0.3-snapshot.2524) attached over TCP. The probe is `docs/probes/panes-probe.lua`, a block type
 `yt.probe.panes.block`; its action is `docs/probes/panes-action.lua`, which `init.lua` requires. Most keys were
 sent with `rex block send-key` and read from the server log; `c`, `3`, `4`, `5`, `6` and the shortcut were pressed in
-the Mac app, with Tahir watching.
+the Mac app, with the owner watching.
 
-| Question | Finding | What Tasks 3–5 do |
+| Question | Finding | What a later version would use |
 |---|---|---|
 | **session ID source** | From a key, timer or focus callback, `rex.session.view{}` and `rex.session.list_blocks{}` with no `session_id` answer the block's own session (7 ms and 12 ms the first time, under 1 ms and 3.4 ms after). `self` has `id`, `options` and `state` only; the key event is `{key="s" text="s"}`. The fallback, `ctx.session_id` put into the block's options by the action, also works | Call both without a session ID; read it from `view{}.session_id` where a key is needed |
 | **block_id type** | A string, `"block:01a2…"` | Store it as a string |
@@ -981,7 +983,7 @@ the Mac app, with Tahir watching.
 
 ### Another tab: only an action can show it
 
-Checked again on night's own server (Rex Server 1.1.0-preview.4, the same build), the Mac app attached locally,
+Checked again on a Mac's own server (Rex Server 1.1.0-preview.4, the same build), the Mac app attached locally,
 session `sifu` with two tabs. From a block callback:
 
 - `rex.client.perform{client_id = <the block's owner>, action = "session.select", …}` is refused: `a block cannot call
@@ -994,8 +996,8 @@ From an action bound to a key (`rex.bind("alt+cmd+j", "probe_jump")`), pressed w
 another tab and then `rex.client.queue("session.select", {session_id, window_id})` switch the Mac to that tab with the
 terminal focused. Pressed again from there, it switches back.
 
-On night the Mac app does apply the server's `rex.bind` keys (⌥⌘P, ⌥⌘J); on the container server reached as a remote
-host it did not (below).
+On the Mac's own server the Mac app does apply the server's `rex.bind` keys (⌥⌘P, ⌥⌘J); on the container server
+reached as a remote host it did not (below).
 
 Two more things found on the way:
 
@@ -1027,7 +1029,7 @@ the demo block driven with `rex block send-key` and read with `rex capture` (no 
 | README screens | Both captured from the demo pane here, `light-k3.4` selected, empty rows left out |
 
 Found: `Z` with the cursor on an issue (`light-t7.1`, under Ready to assign) folds every section and leaves the
-cursor on the Other open heading, not on the issue's own.
+cursor on the Other open heading, not on the issue's own. Fixed since: it goes to the issue's own heading.
 
 Not checked here, because it needs an app: the colours of both themes, taps on the iPhone, `Y` reaching the clipboard
 (`self:copy` itself reached the Mac's clipboard in the probe above).
