@@ -958,7 +958,7 @@ plugins, and `docs/probes/rig-cleanup.sh` leaves `~/.bash_history` alone.
 
 Pane links did not ship in 0.1.0; the last column says what a later version would use.
 
-Checked on 25 Dec 2026 on the container's Rex Server 1.1.0-preview.4, session `still-valley` with two tabs, the
+Checked on 25 Dec 2026 on the container's Rex Server 1.1.0-preview.4, a session with two tabs, the
 Mac app (Rex 1.0.3-snapshot.2524) attached over TCP. The probe is `docs/probes/panes-probe.lua`, a block type
 `yt.probe.panes.block`; its action is `docs/probes/panes-action.lua`, which `init.lua` requires. Most keys were
 sent with `rex block send-key` and read from the server log; `c`, `3`, `4`, `5`, `6` and the shortcut were pressed in
@@ -970,8 +970,8 @@ the Mac app, with the owner watching.
 | **block_id type** | A string, `"block:01a2…"` | Store it as a string |
 | **terminal filter** | Each `list_blocks` entry has `block_id`, `creator_name`, `drop`, `flavor`, `host_id`, `label`, `layer_id`, `owner` (`client:…`, absent when no app shows it), `placement`, `ui`, `window_id`. Blocks of every tab are listed. A terminal has `ui = {"terminal"}` and a flavor starting `com.superlogical.terminal`; there is no `cwd` | A placed terminal: `placement == "placed"` and `ui` contains `"terminal"`, not `self.id` |
 | **label field** | `label`, and for terminals it is mostly `shell` | Show the folder beside the label |
-| **folder cost** | `rex.block.call(<terminal>, "process")` answers the folder (`/home/tb/sifu-copy`) in 0.5–1.2 ms a terminal, 1.7 ms for two | The picker shows each terminal's folder |
-| **state folder** | `os.getenv` is a function; `XDG_STATE_HOME` is not set on the container, `HOME` is `/home/tb`; `rex.fs.home_dir()` answers `/home/tb` | `$XDG_STATE_HOME`, else `rex.fs.home_dir() .. "/.local/state"` |
+| **folder cost** | `rex.block.call(<terminal>, "process")` answers the folder (`<home>/project`) in 0.5–1.2 ms a terminal, 1.7 ms for two | The picker shows each terminal's folder |
+| **state folder** | `os.getenv` is a function; `XDG_STATE_HOME` is not set on the container, `HOME` is `<home>`; `rex.fs.home_dir()` answers `<home>` | `$XDG_STATE_HOME`, else `rex.fs.home_dir() .. "/.local/state"` |
 | **mkdir** | One `rex.fs.mkdir` makes two missing levels; `write`, `read`, `exists` and `remove` all answer `true` or the text, in under 3 ms | One call |
 | **focus** | `rex.session.focus_block{block_id}` from a key callback answers `{revision=…}`. For a terminal in the viewer's own tab, the Mac focuses it (typing goes there). For a terminal in another tab, the server makes it that tab's focused block and, from a CLI key, the active tab, but **the Mac stays on the tab it shows**. `rex.client.queue(action, args)` takes an action name (a string) and fails from a block callback, also as its first call: `no client in scope to perform`, so `session.select` and `client.tab.goto` cannot be asked for | Same tab: `focus_block` from the block. Another tab: only an action run by a client (a key bound with `rex.bind`, or the palette) can do it, see below |
 | **callbacks that may call rex.session** | key, `self:after` timer (0.5 ms) and `on.focus` (0.6 ms) | Refresh links on focus and on a timer |
@@ -984,7 +984,7 @@ the Mac app, with the owner watching.
 ### Another tab: only an action can show it
 
 Checked again on a Mac's own server (Rex Server 1.1.0-preview.4, the same build), the Mac app attached locally,
-session `sifu` with two tabs. From a block callback:
+a session with two tabs. From a block callback:
 
 - `rex.client.perform{client_id = <the block's owner>, action = "session.select", …}` is refused: `a block cannot call
   client.perform. It can call the methods of its own session and those of the other blocks in it`. The same call from
