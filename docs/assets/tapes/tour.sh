@@ -50,7 +50,7 @@ word() {
 
 sleep 3
 key 1             # Focus: what needs you, what runs, what can be assigned
-key h Z           # to the heading, and fold every section
+key h shift+z     # to the heading, and fold every section
 key j j j         # down the headings to Blocked
 key l j           # open it, and the first issue that waits
 key b             # to what it waits on
@@ -66,5 +66,6 @@ key enter
 key 3 2 # All, Open
 key t t   # a flat list and the tree again
 key 1 # Focus
+key shift+z shift+z # fold all, and every section open again
 key "shift+[Slash]" # help
 key esc
