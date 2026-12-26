@@ -5,6 +5,9 @@ local App = require("beads.app")
 local draw = require("beads.draw")
 local overlays = require("beads.overlays")
 
+-- The version help shows, pinned so that a release, which changes it, leaves the golden screens as they are.
+require("beads").VERSION = "0.0.0"
+
 -- 2026-12-02T12:00:00Z, two hours after the fixtures' updates: the detail's ages are counted from the clock.
 local NOW = 1796212800
 os.time = function()
