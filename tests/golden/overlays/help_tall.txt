@@ -33,7 +33,7 @@
  … being written   ▾ ▸ unfolded, folded
  P0   P1   P2   P3   P4   priority, the most urgent first
 
- beads.rex 0.1.0   Rex (version not known)   bd 1.4.1
+ beads.rex 0.0.0   Rex (version not known)   bd 1.4.1
 
 
 
