@@ -10,6 +10,7 @@
 #   REX            the rex to run (rex)
 #   TOUR_PAUSE     seconds after each key (1.2)
 #   TOUR_SESSION   a session to open the block in, when this does not run inside one
+#   TOUR_ZOOM      yes to zoom the block to fill its window
 set -eu
 
 rex=${REX:-rex}
@@ -23,11 +24,13 @@ block=$($rex block new $session --json yt.lotus.beads.demo | grep -o 'block:[0-9
 	exit 1
 }
 echo "$block"
+# shellcheck disable=SC2086
+[ "${TOUR_ZOOM:-}" = yes ] && $rex zoom $session -b "$block" --on >/dev/null
 
 key() {
 	for one in "$@"; do
 		# shellcheck disable=SC2086
-		$rex send-key -b "$block" "$one"
+		$rex send-key $session -b "$block" "$one"
 		sleep "$pause"
 	done
 }
@@ -43,7 +46,7 @@ word() {
 		[[:upper:]]) char=shift+$(printf %s "$char" | tr '[:upper:]' '[:lower:]') ;;
 		esac
 		# shellcheck disable=SC2086
-		$rex send-key -b "$block" "$char"
+		$rex send-key $session -b "$block" "$char"
 	done
 	sleep "$pause"
 }
