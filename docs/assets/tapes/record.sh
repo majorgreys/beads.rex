@@ -1,11 +1,11 @@
 #!/bin/sh
-# Records the README animation with Cap (https://cap.so, open source): the demo block, driven by tour.sh in a
-# Rex window of its own, filmed by Cap's CLI, then put on a background with a shadow and exported.
+# Records the README animation with Cap (https://cap.so, open source): the demo in its popup over a shell, driven
+# by tour.sh in a Rex window of its own, filmed by Cap's CLI, put on a background with a shadow, and exported.
 #
 #   sh docs/assets/tapes/record.sh            record, then render
 #   sh docs/assets/tapes/record.sh render     render the last recording again
 #
-# Output: build/demo/beads-<appearance>.gif and .mp4. The Cap project stays in build/demo/beads-<appearance>.cap;
+# Output: build/demo/beads-<appearance>.gif and .mp4, of the popup at one pixel for each point. The Cap project stays in build/demo/beads-<appearance>.cap;
 # open it in Cap to edit by hand.
 #
 # It opens a session named beads-demo, with a shell in an invented folder and the demo beside it, in a new window
@@ -13,22 +13,22 @@
 # demo's project is invented and lives in the block's memory: nothing here reaches bd or a real project.
 #
 # Needs Cap (brew install --cask cap), Screen Recording permission for the terminal, and Accessibility permission
-# for it to size the window (without it the window keeps the size Rex gives it).
+# for it to close the window at the end.
 #
-#   APPEARANCE   dark or light (dark): Rex switches to it while it films, and back afterwards
+#   APPEARANCE   light or dark (light): Rex switches to it while it films, and back afterwards
 #   CAP_CLI      Cap's CLI (/Applications/Cap.app/Contents/MacOS/cap-cli)
 #   REX          the rex to run (rex)
-#   SIZE         the window, in points (1200x760)
+#   POPUP        the popup, as fractions of the window: width and height (0.55x0.58)
 #
 # The way it stages the window follows the clips of things.rex (https://github.com/nikbrunner/things.rex), and
 # the use of Cap follows centipede.
 set -eu
 
 cd "$(dirname "$0")/../../.."
-appearance=${APPEARANCE:-dark}
+appearance=${APPEARANCE:-light}
 cap=${CAP_CLI:-/Applications/Cap.app/Contents/MacOS/cap-cli}
 rex=${REX:-rex}
-size=${SIZE:-1200x760}
+popup=${POPUP:-0.55x0.58}
 label=beads-demo
 work=$PWD/build/demo
 project=$work/beads-$appearance.cap
@@ -103,7 +103,7 @@ print(c[0] if len(c)==1 else '')")
 	shell="cd '$folder' && exec env -i HOME='$folder' PATH=/usr/bin:/bin TERM=xterm-256color PS1='lighthouse \$ ' /bin/sh -i"
 	layout=$(printf '%s' "$shell" | /usr/bin/python3 -I -c 'import json,sys
 print(json.dumps({"layout": {"block": {"flavor": "com.superlogical.terminal.shell", "options": {"command": ["/bin/sh", "-c", sys.stdin.read()]}}}}))')
-	$rex api call -s "$session" session.new_window "$layout" >/dev/null
+	window=$($rex api call -s "$session" session.new_window "$layout" | json "print(d['window_id'])")
 
 	# A new window of the app, in front, then the session in it.
 	$rex -C "$app" "do" client.window.new >/dev/null
@@ -118,11 +118,6 @@ print(json.dumps({"layout": {"block": {"flavor": "com.superlogical.terminal.shel
 	done
 	[ -n "$id" ] || fail "the session did not show in the new window; close that window by hand"
 	window_shown=yes
-	width=${size%x*}
-	height=${size#*x}
-	in_window "set position of w to {120, 120}
-		set size of w to {$width, $height}" ||
-		echo "record: could not size the window; give the terminal Accessibility permission" >&2
 	# The sidebar lists every session of this Mac and its hosts, so it stays out of the picture.
 	$rex -C "$app" "do" client.sidebar.toggle >/dev/null
 	sidebar_hidden=yes
@@ -135,7 +130,21 @@ print(json.dumps({"layout": {"block": {"flavor": "com.superlogical.terminal.shel
 		fail "Cap did not start"
 	}
 	recording=yes
-	REX=$rex TOUR_SESSION=$session TOUR_ZOOM=yes sh docs/assets/tapes/tour.sh >"$work/tour.log" 2>&1 || {
+	# The demo in a popup in the middle, as the viewer opens by default, but of a size that does not follow the
+	# window's: Rex keeps the window of the app at the size it has, and the picture is cropped to the popup.
+	pw=${popup%x*}
+	ph=${popup#*x}
+	$rex api call -s "$session" session.new_layer "$(/usr/bin/python3 -I -c 'import json,sys
+w, h = float(sys.argv[2]), float(sys.argv[3])
+print(json.dumps({"window_id": sys.argv[1], "bounds": [(1 - w) / 2, (1 - h) / 2, w, h], "focus": True,
+    "layout": {"block": {"flavor": "yt.lotus.beads.demo", "label": "Beads Demo", "options": {"mode": "popup"}}}}))' \
+		"$window" "$pw" "$ph")" >/dev/null
+	sleep 1
+	demo=$($rex block ls -s "$session" --json --short=false | json "
+b=[b for b in (d if isinstance(d,list) else d.get('blocks',[])) if b.get('flavor')=='yt.lotus.beads.demo']
+print(b[0].get('block_id') or b[0].get('id') if b else '')")
+	[ -n "$demo" ] || fail "the demo popup did not open"
+	REX=$rex TOUR_SESSION=$session TOUR_BLOCK=$demo sh docs/assets/tapes/tour.sh >"$work/tour.log" 2>&1 || {
 		cat "$work/tour.log" >&2
 		fail "tour.sh failed"
 	}
@@ -154,9 +163,13 @@ print(json.dumps({"layout": {"block": {"flavor": "com.superlogical.terminal.shel
 
 render() {
 	[ -d "$project" ] || fail "no recording at $project; run it without render first"
-	/usr/bin/python3 -I docs/assets/tapes/edit.py "$cap" "$project"
-	"$cap" export "$project" -o "$work/beads-$appearance.mp4" --format mp4 --fps 60 --quality web >/dev/null
-	"$cap" export "$project" -o "$work/beads-$appearance.gif" --format gif --fps 15 --resolution 1000x650 >/dev/null
+	resolution=$(/usr/bin/python3 -I docs/assets/tapes/edit.py "$cap" "$project" "$popup")
+	"$cap" export "$project" -o "$work/beads-$appearance.mp4" --format mp4 --fps 60 --quality maximum \
+		--resolution "$resolution" >/dev/null
+	# Cap's own GIF is soft. From the video, with one palette for the whole clip, flat text stays sharp.
+	ffmpeg -y -v error -i "$work/beads-$appearance.mp4" -filter_complex \
+		"fps=12,split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none" \
+		"$work/beads-$appearance.gif"
 	for f in "$work/beads-$appearance.gif" "$work/beads-$appearance.mp4"; do
 		echo "record: wrote $f ($(du -h "$f" | cut -f1 | tr -d ' '))"
 	done
