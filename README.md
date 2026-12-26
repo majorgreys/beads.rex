@@ -77,20 +77,11 @@ It is unofficial, and made neither by the makers of beads nor by Superlogical, w
 curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh
 ```
 
-This puts the latest release in `~/.local/share/rex/beads.rex`; run it again to update. The options below go
-after `sh -s --`, as in `… | sh -s -- --bd ~/.local/bin/bd`. To work from a checkout of your own instead, which is
-then used where it is:
-
-```sh
-git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex
-sh ~/src/beads.rex/install.sh --from ~/src/beads.rex
-```
-
 Then choose Reload Config in Rex's command palette, or run `rex config reload`, and press `⌥⌘B` in a pane whose
 shell is inside a beads project.
 
-The script links `lua/beads` of the checkout into the folder of your `init.lua`, and adds these lines to the
-end of `init.lua`:
+The script checks out the latest release into `~/.local/share/rex/beads.rex` (under `$XDG_DATA_HOME` when that is
+set), links its `lua/beads` into the folder of your `init.lua`, and adds these lines to the end of `init.lua`:
 
 ```lua
 -- beads.rex begin
@@ -104,17 +95,35 @@ unbound, and the rest of your `init.lua` runs as before.
 
 Then the script runs `rex config check`. If that finds an error, or does not list the plugin, everything is put
 back as it was; so it is when the script is stopped on the way. It refuses a Rex server older than
-1.1.0-preview.4 and a machine without `bd`. What you change between the two marks stays when you run it again.
+1.1.0-preview.4 and a machine without `bd`. Run it again to update to the newest release: what you change between
+the two marks stays. A checkout with changes of yours is left as it is.
 
 If your `init.lua` already names the key in a binding, the script leaves it to you and says so: the second line
 then only logs a plugin that did not load, and the viewer opens from the command palette until you bind a key.
 
+Options go after `sh -s --`, as in `curl -fsSL …/install.sh | sh -s -- --key alt+cmd+t`:
+
 | Option | What it does |
 |---|---|
-| `--from PATH` | the checkout to use |
+| `--from PATH` | uses a checkout that you keep yourself, where it is, in place of the release |
 | `--bd PATH` | checks that bd, and writes it into `setup({ bd = "PATH" })`, also into lines that are there already |
 | `--key CHORD` | binds that key in place of `alt+cmd+b`, in lines that it adds; lines that are there keep theirs |
-| `--uninstall` | removes the lines between the marks and the link. `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+| `--uninstall` | removes the lines between the marks, the link, and the release checkout unless it has changes of yours (never a checkout of `--from`). `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+
+To remove it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh -s -- --uninstall
+```
+
+### From a checkout
+
+To work on beads.rex, or to follow `main`:
+
+```sh
+git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex
+sh ~/src/beads.rex/install.sh --from ~/src/beads.rex
+```
 
 ### By hand
 
