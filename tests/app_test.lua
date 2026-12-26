@@ -1659,6 +1659,13 @@ function tests.test_no_fold_during_a_search()
 		eq(t:toast(), "a search shows every section", key)
 	end
 	eq(select(2, app:fold(true)), "a search shows every section", "the method says why")
+	-- l still goes to the first row under the heading.
+	app.cache.toast = nil
+	local below = app.cache.rows[rows.find(app.cache.rows, "#ready_to_assign") + 1].key
+	press(app, "l")
+	eq(app.state.cursor, below, "l goes to the first row")
+	eq(app.cache.toast, nil, "with no toast")
+	eq(app.state.folds["#ready_to_assign"], nil, "l records no fold")
 	app:clear_search()
 	app:select("#ready_to_assign")
 	press(app, "h")

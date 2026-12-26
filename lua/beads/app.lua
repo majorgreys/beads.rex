@@ -874,7 +874,7 @@ function App:fold(folded)
 			self:rebuild(true)
 			return settle(self)
 		end
-	elseif row.kind == "section" and state.query ~= "" then
+	elseif row.kind == "section" and folded and state.query ~= "" then
 		-- A search shows every section, so a fold would not be seen until it is cleared.
 		local why = "a search shows every section"
 		self:say(why)

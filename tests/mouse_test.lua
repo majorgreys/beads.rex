@@ -318,6 +318,14 @@ local function test_tap_on_a_heading_toggles()
 	t:tap(20, y)
 	eq(app.state.folds["#in_progress"], true)
 	eq(app:focus(), "list")
+	-- During a search a tap folds nothing, and says why.
+	app.state.folds["#in_progress"] = nil
+	app:search("demo")
+	t:draw()
+	y = line_of(app, "#in_progress")
+	t:tap(20, y)
+	eq(app.state.folds["#in_progress"], nil, "no fold during a search")
+	eq(app.cache.toast and app.cache.toast.text, "a search shows every section")
 end
 
 local function test_tap_keeps_the_row_under_the_pointer()
