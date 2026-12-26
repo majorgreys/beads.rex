@@ -318,6 +318,116 @@ local function test_open_blockers()
 	eq(ids(store.open_blockers(s, "z")), "", "a pinned issue holds nothing up, as in bd")
 end
 
+-- Rows where each issue waits on the next: chain_rows("a", "b", "c") has a wait on b and b on c.
+local function chain_rows(...)
+	local names, rows = { ... }, {}
+	for i, name in ipairs(names) do
+		local next_one = names[i + 1]
+		rows[i] = {
+			id = name,
+			title = name,
+			dependencies = next_one and { { issue_id = name, depends_on_id = next_one, type = "blocks" } } or nil,
+		}
+	end
+	return rows
+end
+
+-- "id@depth" for each entry of a chain.
+local function steps(chain)
+	local out = {}
+	for i, entry in ipairs(chain) do
+		out[i] = entry.id .. "@" .. entry.depth
+	end
+	return table.concat(out, " ")
+end
+
+local function test_blocker_chain_unique()
+	local s = loaded()
+	local chain, stop = store.blocker_chain(s, "demo-e1.3")
+	eq(steps(chain), "demo-e1.2@1")
+	eq(chain[1].issue, s.by_id["demo-e1.2"])
+	eq(stop, nil)
+	s = store.new()
+	store.load_list(s, chain_rows("a", "b", "c", "d"))
+	chain, stop = store.blocker_chain(s, "a")
+	eq(steps(chain), "b@1 c@2 d@3", "the start is not in it")
+	eq(stop, nil)
+end
+
+local function test_blocker_chain_fork()
+	local s = store.new()
+	store.load_list(s, {
+		{ id = "x", dependencies = { { depends_on_id = "deep", type = "blocks" } } },
+		{ id = "y" },
+		{ id = "deep" },
+		{
+			id = "z",
+			dependencies = { { depends_on_id = "x", type = "blocks" }, { depends_on_id = "y", type = "blocks" } },
+		},
+	})
+	local chain, stop = store.blocker_chain(s, "z")
+	eq(steps(chain), "x@1 y@1", "both, and nothing deeper")
+	eq(stop, "fork")
+	-- A fork further down ends the chain there.
+	store.load_list(s, {
+		{ id = "x" },
+		{ id = "y" },
+		{
+			id = "z",
+			dependencies = { { depends_on_id = "x", type = "blocks" }, { depends_on_id = "y", type = "blocks" } },
+		},
+		{ id = "top", dependencies = { { depends_on_id = "z", type = "blocks" } } },
+	})
+	chain, stop = store.blocker_chain(s, "top")
+	eq(steps(chain), "z@1 x@2 y@2")
+	eq(stop, "fork")
+end
+
+local function test_blocker_chain_cycle()
+	local s = store.new()
+	local rows = chain_rows("a", "b")
+	rows[2].dependencies = { { issue_id = "b", depends_on_id = "a", type = "blocks" } }
+	store.load_list(s, rows)
+	local chain, stop = store.blocker_chain(s, "a")
+	eq(steps(chain), "b@1")
+	eq(stop, "repeat")
+	-- A loop that the start is not part of.
+	rows = chain_rows("a", "b", "c")
+	rows[3].dependencies = { { issue_id = "c", depends_on_id = "b", type = "blocks" } }
+	store.load_list(s, rows)
+	chain, stop = store.blocker_chain(s, "a")
+	eq(steps(chain), "b@1 c@2")
+	eq(stop, "repeat")
+end
+
+local function test_blocker_chain_depth()
+	local s = store.new()
+	store.load_list(s, chain_rows("n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11", "n12"))
+	local chain, stop = store.blocker_chain(s, "n1")
+	eq(#chain, 10)
+	eq(chain[10].id .. "@" .. chain[10].depth, "n11@10")
+	eq(stop, "depth")
+	-- Ten that end by themselves are not cut short.
+	chain, stop = store.blocker_chain(s, "n2")
+	eq(#chain, 10)
+	eq(stop, nil)
+end
+
+local function test_blocker_chain_closed_and_unknown_skipped()
+	for _, list in ipairs({ "list_open", "list_all" }) do
+		local chain, stop = store.blocker_chain(loaded(list), "demo-d1")
+		eq(#chain, 0, list)
+		eq(stop, nil, list)
+	end
+	-- One that only bd names is in the chain, with no issue.
+	local s = loaded()
+	s.blocked_by["demo-d1"] = { "demo-far" }
+	local chain, stop = store.blocker_chain(s, "demo-d1")
+	eq(steps(chain), "demo-far@1")
+	eq(chain[1].issue, nil)
+	eq(stop, nil)
+end
+
 test_load_order()
 test_children_and_dependents()
 test_relations()
@@ -335,5 +445,10 @@ test_ready_and_blocked()
 test_category_custom_status()
 test_statuses_and_types()
 test_open_blockers()
+test_blocker_chain_unique()
+test_blocker_chain_fork()
+test_blocker_chain_cycle()
+test_blocker_chain_depth()
+test_blocker_chain_closed_and_unknown_skipped()
 
 print("store ok")

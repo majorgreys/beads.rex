@@ -4,6 +4,9 @@
  Choose the door
  sam · updated 2 h ago · 2 comments
 
+ Waiting on
+  ◐ demo-e1.2  Pour the slab  alex
+
  Description
  Oak or pine.
 
@@ -14,9 +17,6 @@
 
  Acceptance
  It shuts.
-
- Notes
- Ask the ]8;;xyard.
 
 ────────────────────────────────────────
  s status · x close · . more · ? help

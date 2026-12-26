@@ -251,6 +251,42 @@ function M.open_blockers(s, id)
 	return out
 end
 
+-- How deep a chain of blockers is followed.
+local CHAIN_DEPTH = 10
+
+-- blocker_chain(s, id) -> chain, stop. What the issue waits on, and what that waits on in turn: entries
+-- { id, depth, issue } from depth 1, without the start; `issue` is nil for an ID that the snapshot does not hold.
+-- While an issue has one open blocker the chain goes one deeper. `stop` says why it ended before an issue that
+-- waits on nothing: "fork" (more than one open blocker: all are listed, one level deeper, and none is followed),
+-- "repeat" (the next one is the start or already listed) or "depth".
+function M.blocker_chain(s, id)
+	local chain, seen = {}, { [id] = true }
+	local function add_entry(other, depth)
+		seen[other] = true
+		chain[#chain + 1] = { id = other, depth = depth, issue = known(s, other) }
+	end
+	local at, depth = id, 0
+	while true do
+		local blockers = M.open_blockers(s, at)
+		if #blockers == 0 then
+			return chain, nil
+		elseif depth == CHAIN_DEPTH then
+			return chain, "depth"
+		elseif #blockers > 1 then
+			for _, other in ipairs(blockers) do
+				if not seen[other] then
+					add_entry(other, depth + 1)
+				end
+			end
+			return chain, "fork"
+		elseif seen[blockers[1]] then
+			return chain, "repeat"
+		end
+		at, depth = blockers[1], depth + 1
+		add_entry(at, depth)
+	end
+end
+
 -- Parent IDs, nearest first. Stops at an ID already seen, so a cycle ends.
 function M.ancestors(s, id)
 	local found, seen = {}, { [id] = true }
