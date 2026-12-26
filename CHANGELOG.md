@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.1.1](https://github.com/majorgreys/beads.rex/compare/v0.1.0...v0.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* Rex finds the viewer's module when clutch.rex loads beads.rex ([f902150](https://github.com/majorgreys/beads.rex/commit/f9021504ae5e766257ed36686d270c815eff3c1d))
+
+
+### Documentation
+
+* a setup prompt for coding agents ([743d712](https://github.com/majorgreys/beads.rex/commit/743d7128a64d2da8171e7a0524aebe681c733532))
+* install the latest release with one line; the snapshot channel brings the preview server ([d9e6b4a](https://github.com/majorgreys/beads.rex/commit/d9e6b4a3c0ac020be6d71389c54c91bc441d4536))
+* install the latest release with one line; the snapshot channel brings the preview server ([2d0ca2b](https://github.com/majorgreys/beads.rex/commit/2d0ca2b8a6240784eb904a744eb823b630a6b842))
+* install with Amber or clutch.rex, and thank both ([de61938](https://github.com/majorgreys/beads.rex/commit/de619388fcbf23da7569690da6b72c0ac5b33447))
+* record the README animation of the demo with Cap ([99b933c](https://github.com/majorgreys/beads.rex/commit/99b933c9bf23b7166d1125cb5fb7b08a9683d4ed))
+* thank the projects beads.rex draws on ([bbd1771](https://github.com/majorgreys/beads.rex/commit/bbd177149f0f99b1a278b309891d927e86aaae0f))
+* the one-line install from the latest release ([378b860](https://github.com/majorgreys/beads.rex/commit/378b860ddf6e8a09f5bdc9e7cf8c5747798953dc))
+* the README animation is the demo's popup, in light, cropped and sharp ([27def5e](https://github.com/majorgreys/beads.rex/commit/27def5e5a9d328a45bd9b2e075f4543df85110ec))
+* the README opens with the popup tour, kept on the media branch ([4a818a6](https://github.com/majorgreys/beads.rex/commit/4a818a6bf99069f63514f105571e330362696485))
+
 ## 0.1.0 (2026-12-26)
 
 

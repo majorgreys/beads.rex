@@ -18,7 +18,7 @@ local settings = require("beads.settings")
 local M = {}
 
 -- The plugin's version: the one place that says it. release-please writes it, by the mark at the end of the line.
-M.VERSION = "0.1.0" -- x-release-please-version
+M.VERSION = "0.1.1" -- x-release-please-version
 
 -- The oldest Rex Server the viewer was built and tried on.
 M.FLOOR = "1.1.0-preview.4"
