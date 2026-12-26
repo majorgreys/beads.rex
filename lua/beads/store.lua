@@ -229,9 +229,13 @@ end
 
 -- What the issue still waits on: bd's blocked set first, then its `blocks` edges to issues here that are neither
 -- closed nor pinned (bd lets a pinned issue hold nothing up), each ID once. An ID that the snapshot does not hold
--- counts only when bd names it.
+-- counts only when bd names it. A closed issue waits on nothing.
 function M.open_blockers(s, id)
 	local out, seen = {}, {}
+	local one = s.by_id[id]
+	if one and M.category(s, one.status) == "closed" then
+		return out
+	end
 	local function add_once(other)
 		if not seen[other] then
 			seen[other] = true
@@ -241,7 +245,6 @@ function M.open_blockers(s, id)
 	for _, other in ipairs(s.blocked_by[id] or {}) do
 		add_once(other)
 	end
-	local one = s.by_id[id]
 	for _, dep in ipairs(one and one.deps or {}) do
 		local other = s.by_id[dep.id]
 		if dep.type == "blocks" and other and other.status ~= "pinned" and M.category(s, other.status) ~= "closed" then

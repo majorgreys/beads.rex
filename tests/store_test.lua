@@ -316,6 +316,13 @@ local function test_open_blockers()
 		{ id = "z", dependencies = { { depends_on_id = "pin", type = "blocks" } } },
 	})
 	eq(ids(store.open_blockers(s, "z")), "", "a pinned issue holds nothing up, as in bd")
+	s = store.new()
+	store.load_list(s, {
+		{ id = "y" },
+		{ id = "z", status = "closed", dependencies = { { depends_on_id = "y", type = "blocks" } } },
+	})
+	store.set_blocked(s, { { id = "z", blocked_by = { "y" } } })
+	eq(ids(store.open_blockers(s, "z")), "", "a closed issue waits on nothing")
 end
 
 -- Rows where each issue waits on the next: chain_rows("a", "b", "c") has a wait on b and b on c.

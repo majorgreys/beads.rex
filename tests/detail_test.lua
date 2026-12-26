@@ -108,9 +108,7 @@ local function test_detail_section_order()
 			"sam · updated 2 h ago · 1 comment",
 			"labels: a, b",
 			"",
-			"Waiting on",
-			" ○ x-block  Blocker",
-			"",
+			-- Closed, it waits on nothing: its blocker is only a relation.
 			"Description",
 			"Describe.",
 			"",
@@ -131,6 +129,8 @@ local function test_detail_section_order()
 			"Subtasks 1/2",
 			" ✓ p-1.1.1  Child",
 			" ◌ p-1.1.2  Other child",
+			"Must complete first",
+			" ○ x-block  Blocker",
 			"Will unblock",
 			" ○ x-next  Waiting on it",
 			"Related",
@@ -144,7 +144,7 @@ local function test_detail_section_order()
 	eq(result.lines[2][1].style, "bold")
 	eq(result.lines[6][1].style, "heading")
 	eq(result.lines[9][1].style, "heading")
-	eq(result.lines[24][1].style, "heading")
+	eq(result.lines[21][1].style, "heading")
 end
 
 local function test_detail_empty_and_narrow()
