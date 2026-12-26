@@ -116,6 +116,23 @@ To remove it:
 curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh -s -- --uninstall
 ```
 
+### With your agent
+
+Paste this into your coding agent:
+
+```text
+Set up beads.rex for me. It shows the issues of a beads (bd) project inside the Rex terminal.
+
+Read https://raw.githubusercontent.com/majorgreys/beads.rex/main/README.md first. Change nothing before my yes in step 4.
+
+1. Check that the Rex server is 1.1.0-preview.4 or newer ("rex server status") and that bd 1.4 or newer is on my PATH. If one is missing or too old, tell me and stop.
+2. Read install.sh and my init.lua. "rex config --help" says where it is.
+3. Ask me which views I want: the popup, a pane, or both. Suggest a key for each that is free in my init.lua and in the defaults: https://www.superlogical.com/rex/docs/reference/mac-actions.md
+4. Tell me what install.sh will do and which lines it adds. After my yes, run it, with --key for the key I chose.
+5. If I wanted a pane too, add its rex.bind line below the installer's lines, then run "rex config check". If it finds no error, run "rex config reload".
+6. Tell me to press the key in a pane whose shell is inside a beads project, and ask me whether my issues show up.
+```
+
 ### From a checkout
 
 To work on beads.rex, or to follow `main`:
