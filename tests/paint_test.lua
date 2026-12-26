@@ -108,24 +108,43 @@ local function test_row_columns()
 		row("demo-e1"),
 		" ▾ ● "
 			.. pad("demo-e1", 9)
-			.. "  "
-			.. pad("Build the garden shed", 22)
+			.. "   "
+			.. pad("Build the garden shed", 21)
 			.. "  "
 			.. pad("epic", 7)
 			.. "  P1 "
 	)
 	-- A child has its parent's ID cut off, and its guide moves the ID in.
-	eq(row("demo-e1.2"), "   ├ ◐ " .. pad(".2", 7) .. "  " .. pad("Pour the slab", 31) .. "  P1 ")
-	eq(row("demo-e1.3"), "   ├ ○ " .. pad(".3", 7) .. "! " .. pad("Frame the walls", 31) .. "  P2 ")
-	eq(row("demo-w0z"), "   ○ " .. pad("demo-w0z", 9) .. "! " .. pad("Choose the door", 22) .. "  feature  P1 ")
+	eq(row("demo-e1.2"), "   ├ ◐ " .. pad(".2", 7) .. "   " .. pad("Pour the slab", 30) .. "  P1 ")
+	eq(row("demo-e1.3"), "   ├ ○ " .. pad(".3", 7) .. " ! " .. pad("Frame the walls", 30) .. "  P2 ")
+	eq(row("demo-w0z"), "   ○ " .. pad("demo-w0z", 9) .. " ! " .. pad("Choose the door", 21) .. "  feature  P1 ")
 	-- A child whose ID is not its parent's and a suffix keeps it whole. Its own fold mark is in the same column.
-	eq(row("demo-c2"), " ▾ └ ○ " .. pad("demo-c2", 7) .. "  " .. pad("Loop two", 31) .. "  P4 ")
+	eq(row("demo-c2"), " ▾ └ ○ " .. pad("demo-c2", 7) .. "   " .. pad("Loop two", 30) .. "  P4 ")
 	-- Cleaned at load, cut here.
-	eq(row("demo-h1"), "   ○ " .. pad("demo-h1", 9) .. "  Bad [31mred[0m title …" .. string.rep(" ", 9) .. "  P2 ")
+	eq(row("demo-h1"), "   ○ " .. pad("demo-h1", 9) .. "   Bad [31mred[0m title…" .. string.rep(" ", 9) .. "  P2 ")
 	for _, key in ipairs({ "demo-e1", "demo-e1.3", "demo-h1", "demo-c2" }) do
 		for _, width in ipairs({ 30, 52, 71, 120 }) do
 			eq(rex.text.width(row(key, width)), width, key .. " at " .. width)
 		end
+	end
+end
+
+-- The widest ID among the rows keeps a space after it, so that `!` never touches it and titles line up.
+local function test_blocked_mark_never_touches_the_id()
+	local s = loaded("list_open")
+	local rows = rows_of(s, { scope = "focus" })
+	for _, keys in ipairs({ { "demo-e1.3", "demo-r2" }, { "demo-w0z", "demo-e1.2" } }) do
+		local window = { rows[keys[1]], rows[keys[2]] }
+		local opts = { store = s, flat = true, focus = true }
+		opts.layout = paint.layout(window, 1, 2, 80, opts)
+		local blocked, free = text_of(paint.row(window[1], 80, opts)), text_of(paint.row(window[2], 80, opts))
+		local id = pad(keys[1], opts.layout.id_width)
+		assert(blocked:find(id .. " ! ", 1, true), blocked)
+		local at = blocked:find(window[1].issue.title, 1, true)
+		eq(
+			rex.text.width(free:sub(1, free:find(window[2].issue.title, 1, true) - 1)),
+			rex.text.width(blocked:sub(1, at - 1))
+		)
 	end
 end
 
@@ -144,9 +163,9 @@ local function test_columns_drop_by_width()
 	end
 	eq(
 		row("demo-e1.2", 100, { layout = layout }),
-		"   ├ ◐ in progress  " .. pad(".2", 5) .. "  " .. pad("Pour the slab", 62) .. "  " .. pad("", 4) .. "  P1 "
+		"   ├ ◐ in progress  " .. pad(".2", 5) .. "   " .. pad("Pour the slab", 61) .. "  " .. pad("", 4) .. "  P1 "
 	)
-	starts(row("demo-s1", 100, { layout = layout }), "   ○ review       demo-s1  Check the drawings ")
+	starts(row("demo-s1", 100, { layout = layout }), "   ○ review       demo-s1   Check the drawings ")
 	-- The list beside the detail has no room for the word; the type stays.
 	layout = paint.layout(window, 1, 3, 52, { store = s })
 	eq(layout.status_width, 0)
@@ -172,15 +191,15 @@ local function test_other_rows()
 		text_of(paint.row(all["demo-p1"], 52, opts)),
 		" ▸ ● "
 			.. pad("demo-p1", 9)
-			.. "  "
-			.. pad("Paint the fence  [+2]", 22)
+			.. "   "
+			.. pad("Paint the fence  [+2]", 21)
 			.. "  "
 			.. pad("chore", 7)
 			.. "  P2 "
 	)
 	eq(
 		text_of(paint.row(all["demo-e1.1"], 52, opts)),
-		"   ├ ✓ " .. pad(".1", 7) .. "  " .. pad("Clear the plot", 31) .. "  P2 "
+		"   ├ ✓ " .. pad(".1", 7) .. "   " .. pad("Clear the plot", 30) .. "  P2 "
 	)
 	eq(look_of(paint.row(all["demo-e1.1"], 52, opts), "Clear the plot"), "dim", "closed rows are dim")
 	-- A title that has to make room for the count.
@@ -189,18 +208,22 @@ local function test_other_rows()
 		long.issue[key] = value
 	end
 	long.issue.title = "Paint the fence and the gate"
-	starts(text_of(paint.row(long, 52, opts)), " ▸ ● " .. pad("demo-p1", 9) .. "  Paint the fenc…  [+12]  chore")
+	starts(text_of(paint.row(long, 52, opts)), " ▸ ● " .. pad("demo-p1", 9) .. "   Paint the fen…  [+12]  chore")
 
 	-- Flat rows have no fold mark and no guide.
-	local ready = views.build(s, { scope = "ready" })
+	local ready = views.build(s, { scope = "focus" })
 	local flat = { store = s, flat = true, layout = { id_width = 9, type_width = 5, status_width = 0 } }
 	eq(text_of(paint.row(ready[1], 40, flat)), pad(" In progress · 1", 40))
 	eq(look_of(paint.row(ready[1], 40, flat), "In progress"), "bold")
 	eq(
 		text_of(paint.row(ready[2], 40, flat)),
-		" ◐ demo-e1.2  " .. pad("Pour the slab", 14) .. "  " .. pad("", 5) .. "  P1 "
+		" ◐ demo-e1.2   " .. pad("Pour the slab", 13) .. "  " .. pad("", 5) .. "  P1 "
 	)
-	eq(text_of(paint.row(ready[3], 40, flat)), pad(" Ready · 6", 40))
+	eq(text_of(paint.row(ready[3], 40, flat)), pad(" Ready to assign · 5", 40))
+	eq(text_of(paint.row(ready[9], 40, flat)), pad(" Blocked · 2", 40))
+	eq(text_of(paint.row(ready[12], 40, flat)), pad(" Other open · 6", 40))
+	local asked = { kind = "section", key = "#needs_you", count = 3, depth = 0, selectable = true, folded = false }
+	eq(text_of(paint.row(asked, 40, flat)), pad(" Needs you · 3", 40))
 
 	-- A run of closed siblings, an ancestor kept for what is under it, and one that is not loaded.
 	local run = { kind = "run", key = "#run:demo-e1:demo-e1.1", depth = 1, guide = "├ ", folded = true, hidden = 13 }
@@ -210,12 +233,12 @@ local function test_other_rows()
 	store.load_list(open, { { id = "demo-k1.1", title = "Orphan", parent = "demo-k1" } })
 	local orphan = views.build(open, { scope = "open", view = "tree" })
 	eq(orphan[1].missing, true)
-	starts(text_of(paint.row(orphan[1], 40, { store = open })), " ▾ ✓ demo-k1  not loaded ")
+	starts(text_of(paint.row(orphan[1], 40, { store = open })), " ▾ ✓ demo-k1   not loaded ")
 	eq(look_of(paint.row(orphan[1], 40, { store = open }), "not loaded"), "dim")
 
 	-- A write under way takes the place of the mark.
 	local pending = { store = s, layout = WIDE, pending = "close" }
-	starts(text_of(paint.row(all["demo-d1"], 52, pending)), "   … demo-d1    Order gravel ")
+	starts(text_of(paint.row(all["demo-d1"], 52, pending)), "   … demo-d1     Order gravel ")
 	-- A hit's ancestor that does not match the search is dim.
 	local search = rows_of(s, { scope = "all", view = "tree", query = "slab" })
 	eq(search["demo-e1"].match, false)
@@ -315,12 +338,90 @@ local function test_odd_characters_fill_the_row()
 	end
 end
 
+local function test_section_headings()
+	local s = loaded("list_open")
+	local row = { kind = "section", key = "#other_open", count = 25, depth = 0, selectable = true, folded = true }
+	local function drawn(opts)
+		opts.store, opts.flat = s, true
+		return paint.row(row, 30, opts)
+	end
+	eq(text_of(drawn({})), pad(" Other open · 25 ▸", 30))
+	eq(look_of(drawn({}), "▸"), "dim")
+	row.folded = false
+	eq(text_of(drawn({})), pad(" Other open · 25", 30))
+	eq(look_of(drawn({}), "Other open"), "bold")
+
+	local focused = drawn({ selected = true, focused = true })
+	eq(text_of(focused), pad("▌Other open · 25", 30))
+	eq(look_of(focused, "▌"), "bg:#e8eef8/#283040 bold fg:4")
+	local unfocused = drawn({ selected = true, focused = false })
+	eq(text_of(unfocused), pad(" Other open · 25", 30))
+	for _, span in ipairs(unfocused) do
+		eq(span.look.bg, "bg:#f2f2f2/#262626", span.text)
+	end
+end
+
+local function test_focus_reason_column()
+	local s = loaded("list_open")
+	local rows = views.build(s, { scope = "focus" })
+	local by_key = {}
+	for _, row in ipairs(rows) do
+		by_key[row.key] = row
+	end
+	local opts = { store = s, flat = true, focus = true }
+	local layout = paint.layout(rows, 1, #rows, 52, opts)
+	eq(layout.type_width, 0, "no type column")
+	eq(layout.reason_width, 13, "epic · 3 open")
+	opts.layout = layout
+	local function row(key)
+		return paint.row(by_key[key], 52, opts)
+	end
+	local function line(mark, id, blocked, title, reason, priority)
+		return " "
+			.. mark
+			.. " "
+			.. pad(id, 9)
+			.. " "
+			.. blocked
+			.. " "
+			.. pad(title, 17)
+			.. "  "
+			.. pad(reason, 13)
+			.. "  "
+			.. priority
+			.. " "
+	end
+	eq(text_of(row("demo-e1.2")), line("◐", "demo-e1.2", " ", "Pour the slab", "alex", "P1"))
+	eq(text_of(row("demo-e1.3")), line("○", "demo-e1.3", "!", "Frame the walls", "← demo-e1.2", "P2"))
+	eq(text_of(row("demo-r2")), line("●", "demo-r2", " ", "Clean the gutters", "", "P3"))
+	eq(look_of(row("demo-e1.3"), "← demo-e1.2"), "fg:1")
+	eq(look_of(row("demo-e1.2"), "alex"), "dim")
+	-- Alone, a row lays itself out.
+	opts.layout = nil
+	starts(text_of(row("demo-r1")), " ● demo-r1   Fix the water butt")
+	assert(text_of(row("demo-r1")):find("  bug  P2 $"))
+
+	eq(paint.layout(rows, 1, #rows, 40, opts).reason_width, 13)
+	eq(paint.layout(rows, 1, #rows, 39, opts).reason_width, 0)
+	local narrow = { store = s, flat = true, focus = true, narrow = true }
+	eq(paint.layout(rows, 1, #rows, 52, narrow).reason_width, 0)
+	assert(not text_of(paint.row(by_key["demo-e1.2"], 39, opts)):find("alex"))
+	assert(not text_of(paint.row(by_key["demo-e1.2"], 52, narrow)):find("alex"))
+	-- Outside Focus nothing changes.
+	local other = paint.layout(rows, 1, #rows, 52, { store = s, flat = true })
+	eq(other.reason_width, 0)
+	eq(other.type_width, 7)
+end
+
 test_roles_are_palette_colours()
 test_row_columns()
+test_blocked_mark_never_touches_the_id()
 test_columns_drop_by_width()
 test_other_rows()
 test_colours_and_selection()
 test_badge()
 test_line_styles()
 test_odd_characters_fill_the_row()
+test_focus_reason_column()
+test_section_headings()
 print("paint ok")

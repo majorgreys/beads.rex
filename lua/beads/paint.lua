@@ -37,7 +37,13 @@ M.ROLES = {
 
 local STATUS_FROM = 80 -- a row this wide has a column for the status word
 local TYPE_FROM = 40 -- and one this wide a column for the type
-local SECTIONS = { ["#in_progress"] = "In progress", ["#ready"] = "Ready" }
+local SECTIONS = {
+	["#needs_you"] = "Needs you",
+	["#in_progress"] = "In progress",
+	["#ready_to_assign"] = "Ready to assign",
+	["#blocked"] = "Blocked",
+	["#other_open"] = "Other open",
+}
 local LINKS_KEPT = 200
 
 local styles, links, links_kept = {}, {}, 0
@@ -174,18 +180,21 @@ local function indent(row, opts)
 end
 
 -- The widths of the columns that rows[first..last] share at `width`: id_width (with the guides before it),
--- type_width and status_width, each 0 for a column that is left out. As a list gets narrower the status word goes
--- first, then the type; a narrow list has no ID column either, so every title starts as early as it can.
+-- type_width, reason_width and status_width, each 0 for a column that is left out. In Focus (opts.focus) the rows'
+-- reasons stand where the type does. As a list gets narrower the status word goes first, then the type or the reason;
+-- a narrow list has no ID column either, so every title starts as early as it can.
 function M.layout(rows, first, last, width, opts)
 	opts = opts or {}
-	local layout = { id_width = 0, type_width = 0, status_width = 0 }
+	local layout = { id_width = 0, type_width = 0, reason_width = 0, status_width = 0 }
 	local kinds = not opts.narrow and width >= TYPE_FROM
 	local words = not opts.narrow and width >= STATUS_FROM
 	for i = first, last do
 		local row = rows[i]
 		if row and row.issue then
 			layout.id_width = math.max(layout.id_width, indent(row, opts) + text.width(shown_id(row, opts)))
-			if kinds then
+			if kinds and opts.focus then
+				layout.reason_width = math.max(layout.reason_width, text.width(row.reason and row.reason.text or ""))
+			elseif kinds then
 				layout.type_width = math.max(layout.type_width, text.width(shown_type(row, opts)))
 			end
 			if words then
@@ -197,8 +206,9 @@ function M.layout(rows, first, last, width, opts)
 end
 
 -- One row of the list as spans that fill `width` cells. opts: selected, focused (the list has the focus), narrow,
--- short_ids (the project's prefix, to cut off), flat (no fold marks and guides), store, pending (a write for the
--- row is under way), layout (M.layout's, for the rows drawn with this one; without it, the row's own).
+-- short_ids (the project's prefix, to cut off), flat (no fold marks and guides), focus (M.layout's), store, pending
+-- (a write for the row is under way), layout (M.layout's, for the rows drawn with this one; without it, the row's
+-- own).
 function M.row(row, width, opts)
 	opts = opts or {}
 	local s = opts.store
@@ -223,13 +233,15 @@ function M.row(row, width, opts)
 		return out
 	end
 
-	if row.kind == "section" then
-		put(" ")
-		put((SECTIONS[row.key] or row.key) .. " · " .. row.count, "heading")
-		return done()
-	end
 	-- With the focus, the selected row has an edge: the band alone can be faint in some themes.
 	put(selection == "selected" and "▌" or " ", selection == "selected" and "edge" or nil)
+	if row.kind == "section" then
+		put((SECTIONS[row.key] or row.key) .. " · " .. row.count, "heading")
+		if row.folded then
+			put(" ▸", "dim")
+		end
+		return done()
+	end
 	if not opts.flat then
 		local fold = row.kind ~= "run" and row.folded ~= nil
 		put(fold and (row.folded and "▸ " or "▾ ") or "  ", "dim")
@@ -261,13 +273,20 @@ function M.row(row, width, opts)
 			put(" ")
 		end
 	else
-		put(pad(id, layout.id_width - indent(row, opts)))
+		put(pad(id, layout.id_width - indent(row, opts)) .. " ")
 		put(blocked and "!" or " ", "blocked")
 		put(" ")
 	end
 
 	local priority, priority_role = priority_of(issue)
-	local kind = layout.type_width > 0 and pad(shown_type(row, opts), layout.type_width) .. "  " or ""
+	-- The column left of the priority: the type, or in Focus the reason.
+	local kind, kind_role = "", "dim"
+	if (layout.reason_width or 0) > 0 then
+		local reason = row.reason
+		kind, kind_role = pad(reason and reason.text or "", layout.reason_width) .. "  ", reason and reason.role
+	elseif layout.type_width > 0 then
+		kind = pad(shown_type(row, opts), layout.type_width) .. "  "
+	end
 	local room = width - used - 2 - text.width(kind) - text.width(priority) - 1
 	local tag = ""
 	if row.folded and (row.hidden or 0) > 0 then
@@ -284,7 +303,7 @@ function M.row(row, width, opts)
 	put(title, title_role)
 	put(tag, "dim")
 	put(string.rep(" ", math.max(0, room - text.width(title) - text.width(tag)) + 2))
-	put(kind, "dim")
+	put(kind, kind_role)
 	put(priority, priority_role)
 	return done()
 end

@@ -1,8 +1,8 @@
- beads  demo   Ready ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
+ beads  demo   Focus ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
 ────────────────────────────────────────────────────────────────────────
- ▾ ● demo-e1    Build the garden shed                       epic     P1
-   ├ ◐ .2       Pour the slab                                        P1
-▌  ├ ○ .3     ! Frame the walls                                      P2
+ ▾ ● demo-e1     Build the garden shed                      epic     P1
+   ├ ◐ .2        Pour the slab                                       P1
+▌  ├ ○ .3      ! Frame the walls                                     P2
  ┌ New issue ────────────────────────────────────────────┐           P2
  │ Title   Hang the door                                 │  chore    P2
  │ Type    ▏task▕ bug  feature  chore  epic  decision …  │           P2
@@ -10,11 +10,11 @@
  │ Parent  demo-e1  Build the garden shed       (⌫ none) │           P3
  │ tab next field · ←→ choose · ↩ create · esc cancel    │  feature  P1
  └───────────────────────────────────────────────────────┘           P2
-   ○ demo-s1    Check the drawings                                   P2
-   ◌ demo-f1    Plant the hedge                                      P3
- ▾ ○ demo-c1    Loop one                                             P4
- ▾ └ ○ demo-c2  Loop two                                             P4
+   ○ demo-s1     Check the drawings                                  P2
+   ◌ demo-f1     Plant the hedge                                     P3
+ ▾ ○ demo-c1     Loop one                                            P4
+ ▾ └ ○ demo-c2   Loop two                                            P4
 
-
+ demo-e1.3  waits on demo-e1.2
 ────────────────────────────────────────────────────────────────────────
  ↩ create · esc cancel · tab next field                    fresh · 14 s

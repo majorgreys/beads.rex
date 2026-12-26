@@ -108,6 +108,7 @@ local function test_detail_section_order()
 			"sam · updated 2 h ago · 1 comment",
 			"labels: a, b",
 			"",
+			-- Closed, it waits on nothing: its blocker is only a relation.
 			"Description",
 			"Describe.",
 			"",
@@ -142,6 +143,7 @@ local function test_detail_section_order()
 	)
 	eq(result.lines[2][1].style, "bold")
 	eq(result.lines[6][1].style, "heading")
+	eq(result.lines[9][1].style, "heading")
 	eq(result.lines[21][1].style, "heading")
 end
 
@@ -238,8 +240,6 @@ local function test_detail_loading_then_loaded()
 			"Notes",
 			"Ask the ]8;;xyard.",
 			"",
-			"Must complete first",
-			" ◐ demo-e1.2  Pour the slab",
 			"Comments (2)",
 			"sam · 1 d ago",
 			"  Pine is cheaper.",
@@ -250,6 +250,11 @@ local function test_detail_loading_then_loaded()
 		}, "\n")
 	)
 	assert(from)
+	-- What it waits on stands above its texts and is not said again below them.
+	local waiting = find(result, "Waiting on")
+	assert(waiting and waiting < from, dump(result))
+	eq(text_of(result.lines[waiting + 1]), " ◐ demo-e1.2  Pour the slab  alex")
+	eq(find(result, "Must complete first"), nil)
 end
 
 local function test_detail_list_row_text_wins()
@@ -352,6 +357,125 @@ local function test_detail_cache_key()
 	markdown.render = render
 end
 
+local function waits(id, on)
+	return { issue_id = id, depends_on_id = on, type = "blocks" }
+end
+
+local function test_waiting_on_above_the_description()
+	local s = loaded("list_open")
+	s.by_id["demo-e1.3"].description = "Studs at 400."
+	local result = build(s, "demo-e1.3", 60)
+	local heading, line = find(result, "Waiting on")
+	assert(heading, dump(result))
+	eq(line[1].style, "heading")
+	local updated
+	for i, one in ipairs(result.lines) do
+		updated = updated or text_of(one):find("updated 2 h ago", 1, true) and i
+	end
+	assert(updated and heading > updated, dump(result))
+	assert(heading < find(result, "Description"), dump(result))
+	assert(heading < find(result, "Part of"), dump(result))
+	eq(text_of(result.lines[heading - 1]), "")
+	eq(text_of(result.lines[heading + 1]), " ◐ demo-e1.2  Pour the slab  alex")
+	eq(text_of(result.lines[heading + 2]), "")
+	-- Nothing of it for an issue that waits on nothing.
+	eq(find(build(s, "demo-e1.2", 60), "Waiting on"), nil)
+end
+
+local function test_waiting_on_indents()
+	local s = loaded({
+		{ id = "a", title = "A", dependencies = { waits("a", "b") } },
+		{ id = "b", title = "B", assignee = "sam", dependencies = { waits("b", "c") } },
+		{ id = "c", title = "C" },
+	})
+	s.blocked_by = {}
+	local result = build(s, "a")
+	local heading = find(result, "Waiting on")
+	eq(text_of(result.lines[heading + 1]), " ○ b  B  sam")
+	eq(text_of(result.lines[heading + 2]), "   ○ c  C")
+	-- One that bd names and the snapshot does not hold.
+	s.blocked_by = { c = { "far" } }
+	result = build(s, "a")
+	local at, line = find(result, "       far  not loaded")
+	eq(at, heading + 3, dump(result))
+	eq(line[1].style, "dim")
+end
+
+local function test_waiting_on_lines_are_targets()
+	local s = loaded({
+		{ id = "p", title = "P" },
+		{ id = "a", title = "A", parent = "p", dependencies = { waits("a", "b") } },
+		{ id = "b", title = "B", dependencies = { waits("b", "c") } },
+		{ id = "c", title = "C" },
+	})
+	s.blocked_by = {}
+	local result = build(s, "a")
+	local heading = find(result, "Waiting on")
+	eq(#result.links, 3)
+	local one, two, parent = result.links[1], result.links[2], result.links[3]
+	eq(one.id .. " " .. one.line, "b " .. heading + 1)
+	eq(one.x1 .. "-" .. one.x2, "2-7")
+	eq(two.id .. " " .. two.line, "c " .. heading + 2)
+	eq(two.x1 .. "-" .. two.x2, "4-9")
+	eq(parent.id, "p")
+	assert(parent.line > two.line)
+end
+
+local function test_waiting_on_cuts_the_title_first()
+	local s = loaded("list_open")
+	s.by_id["demo-e1.2"].title = "Pour the slab before the frost comes"
+	local result = build(s, "demo-e1.3", 30)
+	local value = text_of(result.lines[find(result, "Waiting on") + 1])
+	eq(value, " ◐ demo-e1.2  Pour the …  alex")
+	eq(rex.text.width(value), 30)
+	-- With no room for both, the line is still no wider than the pane.
+	local narrow = build(s, "demo-e1.3", 8)
+	value = text_of(narrow.lines[narrow.links[1].line])
+	eq(value, " ◐ demo…")
+end
+
+local function test_must_complete_first_keeps_the_rest()
+	local s = loaded("list_open")
+	eq(find(build(s, "demo-e1.3"), "Must complete first"), nil)
+	local result = build(s, "demo-d1")
+	eq(find(result, "Waiting on"), nil)
+	local at = find(result, "Must complete first")
+	assert(at, dump(result))
+	eq(text_of(result.lines[at + 1]), "   demo-x9  not loaded")
+	result = build(loaded("list_all"), "demo-d1")
+	eq(find(result, "Waiting on"), nil)
+	at = find(result, "Must complete first")
+	assert(at, dump(result))
+	eq(text_of(result.lines[at + 1]):match("^ ✓ demo%-x9  "), " ✓ demo-x9  ", dump(result))
+	-- An open one and a closed one: each under its own heading.
+	s = loaded({
+		{ id = "a", title = "A", dependencies = { waits("a", "b"), waits("a", "c") } },
+		{ id = "b", title = "B" },
+		{ id = "c", title = "C", status = "closed" },
+	})
+	s.blocked_by = {}
+	eq(
+		dump(build(s, "a")):match("\n\n(.*)"),
+		table.concat({ "Waiting on", " ○ b  B", "", "Must complete first", " ✓ c  C" }, "\n")
+	)
+end
+
+local function test_waiting_on_fork()
+	local s = loaded({
+		{ id = "a", title = "A", dependencies = { waits("a", "b"), waits("a", "c") } },
+		{ id = "b", title = "B", dependencies = { waits("b", "d") } },
+		{ id = "c", title = "C" },
+		{ id = "d", title = "D" },
+	})
+	s.blocked_by = {}
+	local result = build(s, "a")
+	local heading = find(result, "Waiting on")
+	eq(text_of(result.lines[heading + 1]), " ○ b  B")
+	eq(text_of(result.lines[heading + 2]), " ○ c  C")
+	eq(result.lines[heading + 3], nil, "nothing deeper")
+	eq(#result.links, 2)
+end
+
 test_detail_section_order()
 test_detail_empty_and_narrow()
 test_detail_head_without_the_id()
@@ -364,4 +488,10 @@ test_detail_not_loaded_rel()
 test_detail_link_targets()
 test_detail_same_text_other_width()
 test_detail_cache_key()
+test_waiting_on_above_the_description()
+test_waiting_on_indents()
+test_waiting_on_lines_are_targets()
+test_waiting_on_cuts_the_title_first()
+test_must_complete_first_keeps_the_rest()
+test_waiting_on_fork()
 print("detail_test ok")

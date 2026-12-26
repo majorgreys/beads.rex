@@ -49,10 +49,12 @@ word() {
 }
 
 sleep 3
-key j j j         # down the tree
-key enter         # into the detail
-key ctrl+d ctrl+u # and through it
-key backspace
+key 1             # Focus: what needs you, what runs, what can be assigned
+key h shift+z     # to the heading, and fold every section
+key j j j         # down the headings to Blocked
+key l j           # open it, and the first issue that waits
+key b             # to what it waits on
+key esc esc       # back to the issue, and to the list
 key "[Slash]" # search
 word "lens"
 key esc esc
@@ -61,7 +63,9 @@ key s down enter # another status
 key n # a new issue
 word "Polish the brass"
 key enter
-key 1 3 2 # Ready, All, Open
+key 3 2 # All, Open
 key t t   # a flat list and the tree again
+key 1 # Focus
+key shift+z shift+z # fold all, and every section open again
 key "shift+[Slash]" # help
 key esc

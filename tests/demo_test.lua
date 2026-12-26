@@ -208,7 +208,8 @@ end
 -- The demo block: the real app on the demo's runner, with its delays.
 local types
 
-local function open()
+-- On Open, unless the test is about the scope: `options` are then the block's.
+local function open(options)
 	F.install()
 	types = {}
 	rex.settings = { default_project = "elsewhere", projects = { elsewhere = { dir = "/work" } }, scope = "all" }
@@ -231,7 +232,8 @@ local function open()
 	end
 	require("beads.block")
 	local block = F.block("d1")
-	block.state, block.cache, block.options, block.focused = {}, {}, { mode = "popup" }, true
+	block.state, block.cache, block.focused = {}, {}, true
+	block.options = options or { mode = "popup", scope = "open" }
 	block.events = {}
 	function block:emit(name, payload)
 		self.events[#self.events + 1] = name .. " " .. tostring(payload.id) .. " " .. tostring(payload.ok)
@@ -261,7 +263,7 @@ local function toast(block)
 end
 
 function tests.test_demo_answers_late()
-	local block, demo_type = open()
+	local block, demo_type = open({ mode = "popup" })
 	local app = block.cache.app
 	F.fire()
 	assert(not app.cache.loaded)
@@ -274,7 +276,7 @@ function tests.test_demo_answers_late()
 	local shown = screen(block, demo_type)
 	assert(shown:find(demo.NAME, 1, true), "the demo's own project, whatever the settings say:\n" .. shown)
 	eq(block.state.project.name, demo.NAME)
-	eq(block.state.scope, "open", "and its own settings")
+	eq(block.state.scope, "focus", "and its own settings")
 	eq(app.cache.slow, nil)
 end
 
@@ -350,6 +352,39 @@ function tests.test_demo_runs_full_flow()
 	wait(4)
 	eq(again.cache.app:target(made), nil)
 	eq(again.cache.app:target(free).assignee, nil)
+end
+
+function tests.test_demo_focus_sections()
+	local block, demo_type = open({ mode = "popup", scope = "focus" })
+	local app = block.cache.app
+	wait(4)
+	assert(app.cache.loaded)
+	local under, seen, issues, key = {}, {}, 0, nil
+	for _, row in ipairs(app.cache.rows) do
+		if row.kind == "section" then
+			key = row.key
+			under[#under + 1] = key .. " " .. row.count .. ":"
+		else
+			assert(not seen[row.key], row.key .. " twice")
+			seen[row.key], issues = true, issues + 1
+			under[#under] = under[#under] .. " " .. row.key
+		end
+	end
+	eq(issues, 12)
+	local function has_all(line, head, ...)
+		eq(line:sub(1, #head), head)
+		for _, id in ipairs({ ... }) do
+			assert((line .. " "):find(" " .. id .. " ", 1, true), id .. " is not in " .. line)
+		end
+	end
+	eq(#under, 5)
+	has_all(under[1], "#needs_you 1:", "light-q5")
+	has_all(under[2], "#in_progress 1:", "light-k3.2")
+	has_all(under[3], "#ready_to_assign 4:", "light-t7.1", "light-t7.2", "light-z1", "light-d4")
+	has_all(under[4], "#blocked 2:", "light-k3.3", "light-k3.4")
+	has_all(under[5], "#other_open 4:", "light-k3", "light-t7", "light-b2", "light-m9")
+	local shown = screen(block, demo_type)
+	assert(shown:find("7 ready", 1, true), shown)
 end
 
 local names = {}

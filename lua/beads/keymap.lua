@@ -4,6 +4,7 @@
 -- act on.
 
 local keys = require("beads.keys")
+local views = require("beads.views")
 
 local M = {}
 
@@ -102,13 +103,12 @@ local function new(app, args)
 	app:open_overlay("create", {})
 end
 
-local SCOPES = { ready = true, open = true, all = true, closed = true }
-
 local function scope(app, args)
-	if not (args and SCOPES[args.name]) then
+	local name = views.scope_name(args and args.name)
+	if not name then
 		return nil, "unknown scope: " .. tostring(args and args.name)
 	end
-	app:scope(args.name)
+	app:scope(name)
 end
 
 local function select_issue(app, args)
@@ -172,17 +172,21 @@ local COMMANDS = {
 		"list",
 		call("open_detail"),
 		hint = function(app)
+			local heading = app:heading()
+			if heading then
+				return heading.folded and "unfold" or "fold"
+			end
 			return app:wide() and "detail" or "open"
 		end,
 		prio = 2,
 		once = true,
 	},
 	{ "other_pane", "Other pane", { "tab" }, "list", call("other_pane") },
-	{ "fold", "Fold, or go to the parent", { "h", "left" }, "list", call("fold", true) },
+	{ "fold", "Fold, or go to the parent or heading", { "h", "left" }, "list", call("fold", true) },
 	{ "unfold", "Unfold, or go to the first child", { "l", "right" }, "list", call("fold", false) },
 	{ "fold_all", "Fold or unfold all", { "Z" }, "list", call("fold_all") },
 	{ "toggle_view", "Tree or list", { "t" }, "list", call("toggle_view") },
-	{ "scope_ready", "Ready", { "1" }, "list", call("scope", "ready") },
+	{ "scope_focus", "Focus", { "1" }, "list", call("scope", "focus") },
 	{ "scope_open", "Open", { "2" }, "list", call("scope", "open") },
 	{ "scope_all", "All", { "3" }, "list", call("scope", "all") },
 	{ "scope_closed", "Closed", { "4" }, "list", call("scope", "closed") },
@@ -236,6 +240,23 @@ local COMMANDS = {
 	},
 
 	-- The selected issue.
+	{
+		"blocker",
+		"Go to the blocker",
+		{ "b" },
+		"issue",
+		function(app, args)
+			return app:to_blocker(id_of(app, args))
+		end,
+		hint = "blocker",
+		hint_when = function(app)
+			return app:waits()
+		end,
+		prio = 4,
+		narrow_prio = 6,
+		args = ID,
+		valid = has_issue,
+	},
 	{
 		"claim",
 		"Claim",
@@ -299,6 +320,7 @@ local COMMANDS = {
 		new,
 		hint = "new",
 		prio = 9,
+		on_heading = true, -- a new issue needs no issue to be made
 		method_keys = { "ctrl+n" },
 		args = { title = "string?", type = "string?", priority = "number?", parent = "string?" },
 	},
@@ -309,6 +331,17 @@ local COMMANDS = {
 		"issue",
 		function(app, args)
 			app:copy_id(id_of(app, args))
+		end,
+		args = ID,
+		valid = has_issue,
+	},
+	{
+		"copy_brief",
+		"Copy a brief for an agent",
+		{ "Y" },
+		"issue",
+		function(app, args)
+			return app:copy_brief(id_of(app, args))
 		end,
 		args = ID,
 		valid = has_issue,
@@ -435,6 +468,10 @@ local function hint_of(command, app, context)
 	local here = command.context == context
 		or context ~= "overlay" and (command.context == "issue" or command.context == "any")
 	if not (here and command.hint and command.keys[1]) then
+		return
+	end
+	-- A heading is no issue, so what is about one is not offered there.
+	if command.context == "issue" and not command.on_heading and context == "list" and app:heading() then
 		return
 	end
 	if command.valid and not command.valid(app) or command.hint_when and not command.hint_when(app, context) then
@@ -644,6 +681,18 @@ function M.build(overrides)
 	end
 	for _, command in ipairs(commands) do
 		named[command.name] = command
+	end
+	-- scope_focus was scope_ready once.
+	if overrides and overrides.scope_ready ~= nil then
+		local given = overrides
+		overrides = {}
+		for name, value in pairs(given) do
+			overrides[name] = value
+		end
+		if overrides.scope_focus == nil then
+			overrides.scope_focus = overrides.scope_ready
+		end
+		overrides.scope_ready = nil
 	end
 	local names = {}
 	for name in pairs(overrides or {}) do

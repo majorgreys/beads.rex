@@ -65,6 +65,8 @@ local function setup(opts)
 	function block.close() end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	if settings.show_on_rest == nil then
 		settings.show_on_rest = false
 	end
@@ -116,6 +118,13 @@ function T:screen(width, height)
 end
 
 local function golden(name, screen)
+	-- GOLDEN=write takes the screen as the golden one; design/frames gets a copy by hand.
+	if os.getenv("GOLDEN") == "write" then
+		local file = assert(io.open("tests/golden/" .. name .. ".txt", "w"))
+		file:write(screen .. "\n")
+		file:close()
+		return
+	end
 	local want = raw("tests/golden/" .. name .. ".txt"):gsub("\n$", "")
 	if screen ~= want then
 		local got, wanted = {}, {}
@@ -203,21 +212,234 @@ local function test_golden_narrow()
 	golden("narrow_detail", screen)
 end
 
-local function test_ready_scope_sections()
+local function test_focus_scope_sections()
 	F.clock(0)
 	local t = setup()
 	local app = t:load()
-	app:scope("ready")
+	app:scope("focus")
 	F.advance(4)
 	local grid, screen = t:screen(72, 20)
-	golden("ready", screen)
-	-- A section line cannot be selected, and a tap on it finds no row.
-	eq(app.cache.hits.list[3], nil)
+	golden("focus", screen)
+	-- A heading is a row like any other to a tap.
+	eq(app.cache.hits.list[3], "#in_progress")
 	eq(app.cache.hits.list[4], "demo-e1.2")
 	eq(styles(grid, 3, 3), "bold")
+	-- Selected, it draws, and folds as a parent does.
+	app:edge("first")
+	eq(app.state.cursor, "#in_progress")
+	app:fold(true)
+	eq(app.state.folds["#in_progress"], true)
+	_, screen = t:screen(72, 20)
+	has(line(screen, 3), "In progress · 1")
+	has(line(screen, 3), "▌In progress · 1 ▸")
+	has(line(screen, 4), "Ready to assign · 5")
+	for _, key in ipairs({ "enter", "a", "s", "x", "y", "tab", "l" }) do
+		require("beads.keys").dispatch(app, { key = key, text = #key == 1 and key or nil })
+		t:screen(72, 20)
+		t:screen(104, 30)
+	end
+	eq(app.state.folds["#in_progress"], false, "l unfolds it")
+end
+
+-- The header's counts are bd's in every scope; what a search is counted against is what the scope holds.
+local function test_header_counts_in_focus()
+	F.clock(0)
+	local t = setup()
+	local app = t:load()
+	app:scope("focus")
+	local _, screen = t:screen(72, 20)
+	eq(line(screen, 1), " beads  demo  ▏Focus▕ Open  All  Closed   1 doing · 6 ready · 2 blocked")
+	_, screen = t:screen(62, 20)
+	eq(line(screen, 1), " beads  demo  ▏Focus▕ Open  All  Closed" .. string.rep(" ", 15) .. "6 ready")
+	app:search("slab")
+	_, screen = t:screen(72, 20)
+	has(line(screen, 1), '"slab" · 1 of 14')
+	-- A wide header names the view, which in Focus is a list whatever the other scopes show.
+	app:search("")
+	eq(app.state.view, "tree")
+	_, screen = t:screen(104, 24)
+	has(line(screen, 1), "  1 in progress · 6 ready · 2 blocked · 14 open   list")
+	local hits = app.cache.hits.header
+	eq(hits[#hits].command, "toggle_view")
+	eq(hits[#hits].x2 - hits[#hits].x1 + 1, 4)
+end
+
+local function test_blocker_hint_in_the_footer()
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	assert(app:select("demo-e1.3"))
+	local _, screen = t:screen(104, 24)
+	has(line(screen, 24), " · b blocker · ")
+	assert(app:select("demo-r2"))
+	_, screen = t:screen(104, 24)
+	hasnt(line(screen, 24), "blocker")
+end
+
+-- On a heading ↩ folds, and there is no issue to do anything to.
+local function heading_footer(folded)
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	F.advance(4)
+	app:edge("first")
+	eq(app.state.cursor, "#in_progress")
+	if folded then
+		app:fold(true)
+	end
+	local _, screen = t:screen(80, 24)
+	return line(screen, 24), t, app
+end
+
+local function test_footer_on_an_unfolded_heading()
+	local footer, t, app = heading_footer(false)
+	eq(footer, " ↩ fold · / search · n new · ? help" .. string.rep(" ", 33) .. "fresh · 4 s")
+	-- The narrow footer has no menu there either, and a wide one says the same of ↩.
+	local _, screen = t:screen(48, 24)
+	eq(line(screen, 24), " ↩ fold · / find · n new · ? help")
+	_, screen = t:screen(104, 24)
+	has(line(screen, 24), " ↩ fold · / search · n new · ? help ")
+	-- Back on an issue, the footer is the issue's again.
+	app:move(1)
+	_, screen = t:screen(80, 24)
+	has(line(screen, 24), " ↩ open · / search · ")
+end
+
+local function test_footer_on_a_folded_heading()
+	local footer = heading_footer(true)
+	eq(footer, " ↩ unfold · / search · n new · ? help" .. string.rep(" ", 31) .. "fresh · 4 s")
+end
+
+local function focused_on(id, replies)
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load(replies)
+	assert(app:select(id))
+	return t, app
+end
+
+-- Where there is no detail, the last line of the body says what the selected issue waits on.
+local function test_peek_line()
+	for _, size in ipairs({ { 50, 20 }, { 80, 20 } }) do
+		local t, app = focused_on("demo-r2")
+		local _, screen = t:screen(size[1], size[2])
+		local height = app.cache.list_height
+		eq(height, size[2] - 4)
+		hasnt(screen, "waits on")
+		assert(app:select("demo-e1.3"))
+		local grid
+		grid, screen = t:screen(size[1], size[2])
+		eq(line(screen, size[2] - 2), " demo-e1.3  waits on demo-e1.2")
+		eq(styles(grid, 2, size[2] - 2), "dim")
+		eq(app.cache.list_height, height - 1)
+		has(screen, "▌○ ")
+	end
+	local t = focused_on("demo-e1.3")
+	local _, screen = t:screen(130, 30)
+	hasnt(screen, "demo-e1.3  waits on")
+end
+
+-- The line takes the last row of the list, so a list that ends on the selected row moves up.
+local function test_peek_line_keeps_the_row_on_screen()
+	local t, app = focused_on("demo-r2")
+	t:screen(50, 12)
+	assert(app:select("demo-e1.3"))
+	local _, screen = t:screen(50, 12)
+	eq(line(screen, 10), " demo-e1.3  waits on demo-e1.2")
+	has(screen, "▌○ ")
+	-- A press on the last row holds the list, which must not leave the row under the line.
+	t, app = focused_on("demo-r2")
+	app.state.list_top = "#in_progress"
+	app:select("#in_progress")
+	t:screen(50, 14)
+	local y
+	for at, key in pairs(app.cache.hits.list) do
+		if key == "demo-w0z" then
+			y = at
+		end
+	end
+	eq(y, app.cache.hits.panes.list.y2, "the row to press is the last one")
+	app:mouse({ kind = "press", button = "left", x = 10, y = y })
+	eq(app.state.cursor, "demo-w0z")
+	_, screen = t:screen(50, 14)
+	eq(line(screen, 12), " demo-w0z  waits on demo-e1.2")
+	has(screen, "▌○ ")
+end
+
+-- With the line already there, a press on another blocked row or on the selected one must not move the list.
+local function test_press_on_the_last_row_under_a_peek_line()
+	-- demo-w0z selected, so the line is shown, and the list wheeled back to its top.
+	local function at_top(height)
+		local t, app = focused_on("demo-w0z")
+		t:screen(50, height)
+		for _ = 1, 20 do
+			app:mouse({ kind = "wheel", dy = -1, x = 10, y = 5 })
+			t:screen(50, height)
+		end
+		eq(app.cache.hits.list[3], "#in_progress")
+		return t, app
+	end
+	local function press_at(app, y)
+		app:mouse({ kind = "press", button = "left", x = 10, y = y })
+	end
+
+	local t, app = at_top(16)
+	local y = app.cache.hits.panes.list.y2
+	eq(app.cache.hits.list[y], "demo-e1.3", "another blocked row is the last one")
+	press_at(app, y)
+	eq(app.state.cursor, "demo-e1.3")
+	local _, screen = t:screen(50, 16)
+	eq(line(screen, 14), " demo-e1.3  waits on demo-e1.2")
+	eq(app.cache.hits.list[y], "demo-e1.3", "it stays under the pointer")
+	press_at(app, y)
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-e1.3")
+
+	t, app = at_top(15)
+	y = app.cache.hits.panes.list.y2
+	eq(app.cache.hits.list[y], "demo-w0z", "the selected row is the last one")
+	press_at(app, y)
+	eq(app:focus(), "detail")
+	app:leave_detail()
+	t:screen(50, 15)
+	eq(app.cache.hits.list[y], "demo-w0z", "the list is where it was")
+end
+
+local function test_peek_line_fork()
+	local blocked = assert(rex.json.decode(fixture("blocked")))
+	for _, row in ipairs(blocked) do
+		if row.id == "demo-e1.3" then
+			row.blocked_by = { "demo-e1.2", "demo-d1" }
+		end
+	end
+	local t = focused_on("demo-e1.3", { blocked = rex.json.encode(blocked) })
+	local _, screen = t:screen(50, 20)
+	eq(line(screen, 18), " demo-e1.3  waits on demo-e1.2 +1")
+	-- Cut where it does not fit.
+	_, screen = t:screen(24, 20)
+	eq(line(screen, 18), " demo-e1.3  waits on de…")
 end
 
 local OLD = '{"data":{"version":"1.3.0"},"schema_version":1}'
+
+-- demo-h1 asks for somebody, so that every section is there.
+local function test_golden_focus_sizes()
+	local list = assert(rex.json.decode(fixture("list_open")))
+	for _, row in ipairs(list) do
+		if row.id == "demo-h1" then
+			table.insert(row.labels, "human")
+		end
+	end
+	for _, size in ipairs({ { 64, 30 }, { 104, 30 }, { 130, 30 } }) do
+		F.clock(0)
+		local t = setup({ settings = { scope = "focus" } })
+		local app = t:load({ list = rex.json.encode(list) })
+		assert(app:select("demo-e1.3"))
+		F.advance(4)
+		local _, screen = t:screen(size[1], size[2])
+		golden("focus_" .. size[1] .. "x" .. size[2], screen)
+	end
+end
 
 local function test_error_screens()
 	local function failed(stderr, code)
@@ -296,7 +518,7 @@ local function test_first_frame()
 	local t = setup()
 	t.app:start()
 	local _, screen = t:screen(72, 20)
-	eq(line(screen, 1), " beads  demo   Ready ▏Open▕ All  Closed")
+	eq(line(screen, 1), " beads  demo   Focus ▏Open▕ All  Closed")
 	eq(line(screen, 4), " Reading beads…")
 	eq(line(screen, 20), " ↩ open · / search · n new · ? help" .. string.rep(" ", 28) .. "reading…")
 end
@@ -326,9 +548,13 @@ local function test_scopes_stay_put()
 		local t = setup(case.dir and { options = { dir = case.dir } } or nil)
 		local app = t:load()
 		local places
-		for _, name in ipairs({ "ready", "open", "all", "closed" }) do
+		for i, name in ipairs({ "focus", "open", "all", "closed" }) do
 			app:scope(name)
-			local grid = t:screen(case.width, 20)
+			local grid, screen = t:screen(case.width, 20)
+			local shown = ({ "▏Focus▕ Open  All  Closed", " Focus ▏Open▕ All  Closed" })[i]
+			if shown then
+				assert(line(screen, 1):find(shown, 1, true), name .. " at " .. case.width .. ": " .. line(screen, 1))
+			end
 			local hits, got = app.cache.hits.header, {}
 			for i = 1, 4 do
 				got[i] = hits[i].x1 .. "-" .. hits[i].x2
@@ -358,16 +584,28 @@ local function test_empty_states()
 		end
 	end
 	local t = setup()
-	local app = t:load({ list = rex.json.encode(blocked), ready = "[]" })
-	app:scope("ready")
+	-- Focus with no open issue says what Open says.
+	local closed = {}
+	for _, row in ipairs(rex.json.decode(fixture("list_all"))) do
+		if row.status == "closed" then
+			closed[#closed + 1] = row
+		end
+	end
+	assert(#closed > 0)
+	local app = t:load({ list = rex.json.encode(closed), ready = "[]", blocked = "[]" })
+	app:scope("focus")
 	local _, screen = t:screen(72, 20)
-	eq(line(screen, 4), " Nothing is ready. 2 open issues are blocked. Press 2 to see them.")
-
+	eq(line(screen, 4), " No open issues. Press n to create one.")
 	app:scope("open")
+	_, screen = t:screen(72, 20)
+	eq(line(screen, 4), " No open issues. Press n to create one.")
+
+	t = setup()
+	app = t:load({ list = rex.json.encode(blocked), ready = "[]" })
 	app:search("polling")
 	_, screen = t:screen(72, 20)
 	eq(line(screen, 4), ' No issues match "polling". Esc clears the search.')
-	eq(line(screen, 1), " beads  demo   Ready ▏Open▕ All  Closed" .. string.rep(" ", 14) .. '"polling" · 0 of 2')
+	eq(line(screen, 1), " beads  demo   Focus ▏Open▕ All  Closed" .. string.rep(" ", 14) .. '"polling" · 0 of 2')
 	-- Narrow, it wraps.
 	_, screen = t:screen(30, 20)
 	eq(line(screen, 4), ' No issues match "polling".')
@@ -387,6 +625,11 @@ local function test_empty_states()
 	app = t:load({ list = "[]", ready = "[]", blocked = "[]" })
 	_, screen = t:screen(72, 20)
 	eq(line(screen, 4), " No issues yet. Press c to create one.")
+	t = setup({ settings = { keys = { new = "c" } } })
+	app = t:load({ list = rex.json.encode(closed), ready = "[]", blocked = "[]" })
+	app:scope("focus")
+	_, screen = t:screen(72, 20)
+	eq(line(screen, 4), " No open issues. Press c to create one.")
 end
 
 -- Draws with frame:hints recording what it was given.
@@ -464,7 +707,7 @@ local function test_footer_trims_by_prio()
 	end
 	eq(by_label.back, nil)
 	eq(by_label.actions, nil)
-	order = { "status", "close", "more", "help", "follow", "next link", "priority", "new" }
+	order = { "status", "close", "more", "help", "follow", "blocker", "next link", "priority", "new" }
 	for i = 2, #order do
 		assert(by_label[order[i - 1]] > by_label[order[i]], order[i] .. " goes before " .. order[i - 1])
 	end
@@ -473,13 +716,13 @@ local function test_footer_trims_by_prio()
 	eq(footer(30), " s status · x close · . more")
 	eq(footer(20), " s status · x close")
 	-- A wider detail is as it was: links first, and the way back.
-	eq(footer(72), " ↩ follow · tab next link · ⌫ back · x close · ? help")
+	eq(footer(72), " ↩ follow · tab next link · ⌫ back · b blocker · ? help")
 	given = hints_given(t, 72, 20)
 	by_label = {}
 	for _, hint in ipairs(given) do
 		by_label[hint.label] = hint.priority
 	end
-	order = { "help", "back", "follow", "next link", "close", "status", "priority", "new" }
+	order = { "help", "back", "follow", "blocker", "next link", "close", "status", "priority", "new" }
 	for i = 2, #order do
 		assert(by_label[order[i - 1]] > by_label[order[i]], order[i] .. " goes before " .. order[i - 1])
 	end
@@ -573,8 +816,8 @@ local function test_selection_band()
 	eq(cell(grid, 1, 11), "▌")
 	eq(styles(grid, 1, 11), "bg:#e8eef8/#283040 bold fg:4", "the edge")
 	eq(styles(grid, 20, 11), "bg:#e8eef8/#283040", "the title")
-	eq(cell(grid, 15, 11), "!")
-	eq(styles(grid, 15, 11), "bg:#e8eef8/#283040 fg:1", "the ! keeps its colour")
+	eq(cell(grid, 16, 11), "!")
+	eq(styles(grid, 16, 11), "bg:#e8eef8/#283040 fg:1", "the ! keeps its colour")
 	eq(styles(grid, 52, 11), "bg:#e8eef8/#283040", "to the last cell of the list")
 	eq(styles(grid, 53, 11), "dim", "the divider is not the list's")
 	eq(styles(grid, 20, 10), "")
@@ -678,11 +921,11 @@ local function test_medium_stacked()
 	local t, app = with_door()
 	local grid, screen = t:screen(72, 30)
 	-- 26 rows between the rules: the detail has the bottom 40%, under a rule of its own.
-	eq(line(screen, 16), " ▾ └ ○ demo-c2  Loop two" .. string.rep(" ", 45) .. "P4")
+	eq(line(screen, 16), " ▾ └ ○ demo-c2   Loop two" .. string.rep(" ", 44) .. "P4")
 	eq(line(screen, 17), "")
 	eq(line(screen, 18), string.rep("─", 72))
 	eq(line(screen, 19), " ○ open · feature · P1" .. string.rep(" ", 41) .. "demo-w0z")
-	eq(line(screen, 27), " A stable door.")
+	eq(line(screen, 27), " Oak or pine.")
 	eq(line(screen, 28), "")
 	eq(line(screen, 29), string.rep("─", 72))
 	eq(styles(grid, 5, 18), "dim")
@@ -700,7 +943,7 @@ local function test_medium_stacked()
 	eq(line(screen, 3), " ○ open · feature · P1" .. string.rep(" ", 41) .. "demo-w0z")
 	app:leave_detail()
 	_, screen = t:screen(72, 23)
-	eq(line(screen, 3), " ▾ ● demo-e1    Build the garden shed" .. string.rep(" ", 23) .. "epic     P1")
+	eq(line(screen, 3), " ▾ ● demo-e1     Build the garden shed" .. string.rep(" ", 22) .. "epic     P1")
 end
 
 local function test_tells_the_app_its_sizes()
@@ -712,11 +955,12 @@ local function test_tells_the_app_its_sizes()
 	eq(cache.list_height, 20)
 	eq(cache.detail_height, 20)
 	eq(cache.detail_width, 49)
-	eq(cache.detail_lines, 27)
+	eq(cache.detail_lines, 28)
 	eq(app:wide(), true)
 	t:screen(40, 22)
 	eq(app:narrow(), true)
-	eq(cache.list_height, 18)
+	-- One of the lines goes to what demo-w0z waits on.
+	eq(cache.list_height, 17)
 	-- No smaller than nothing.
 	t:screen(3, 2)
 	t:screen(1, 1)
@@ -733,8 +977,8 @@ local function test_hit_maps()
 	eq(hits.list[16], "demo-c2")
 	eq(hits.list[17], nil)
 	eq(hits.list[2], nil)
-	eq(hits.detail[22].id, "demo-e1.2")
-	eq(hits.detail[21], nil)
+	eq(hits.detail[8].id, "demo-e1.2")
+	eq(hits.detail[7], nil)
 	-- The scopes of the header, each with the command that a tap runs.
 	local names = {}
 	for _, hit in ipairs(hits.header) do
@@ -744,7 +988,7 @@ local function test_hit_maps()
 		end
 		names[#names + 1] = table.concat(shown) .. "=" .. hit.command .. (hit.args and ":" .. hit.args.name or "")
 	end
-	eq(table.concat(names, " "), "Ready=scope:ready Open=scope:open All=scope:all Closed=scope:closed tree=toggle_view")
+	eq(table.concat(names, " "), "Focus=scope:focus Open=scope:open All=scope:all Closed=scope:closed tree=toggle_view")
 	-- The footer's hints, by the command each one stands for.
 	eq(hits.footer:at(2, 24).name, "open")
 	eq(hits.footer:at(13, 24).name, "search")
@@ -791,23 +1035,24 @@ local function test_detail_scroll_and_links()
 	local t, app = with_door(true)
 	local grid, screen = t:screen(40, 22)
 	eq(app.cache.detail_height, 18)
-	eq(app.cache.detail_lines, 27)
-	-- The first link is out of view: choosing it scrolls to it and marks it.
+	eq(app.cache.detail_lines, 28)
+	-- The first link is what the issue waits on. With it out of view, choosing it scrolls to it and marks it.
+	app.state.detail.scroll = 10
 	app:link(1)
-	eq(app.state.detail.scroll, 2)
+	eq(app.state.detail.scroll, 5)
 	grid, screen = t:screen(40, 22)
-	eq(line(screen, 20), "  ◐ demo-e1.2  Pour the slab")
-	eq(styles(grid, 3, 20), "reverse")
-	eq(styles(grid, 28, 20), "reverse")
-	eq(styles(grid, 29, 20), "")
-	eq(styles(grid, 2, 20), "")
-	eq(app.cache.hits.detail[20].id, "demo-e1.2")
+	eq(line(screen, 3), "  ◐ demo-e1.2  Pour the slab  alex")
+	eq(styles(grid, 3, 3), "reverse")
+	eq(styles(grid, 34, 3), "reverse")
+	eq(styles(grid, 35, 3), "")
+	eq(styles(grid, 2, 3), "")
+	eq(app.cache.hits.detail[3].id, "demo-e1.2")
 	-- A scroll past the end shows the end.
 	app.state.detail.scroll = 999
 	_, screen = t:screen(40, 22)
 	eq(line(screen, 20), "   Get oak.")
-	eq(line(screen, 3), "")
-	eq(line(screen, 4), " Two halves.")
+	eq(line(screen, 3), " Design")
+	eq(line(screen, 4), " A stable door.")
 	-- The list does not mark a link.
 	app:leave_detail()
 	app.cache.link = 1
@@ -869,7 +1114,7 @@ local function test_search_and_lost_cursor()
 	t:answer("blocked")
 	_, screen = t:screen(104, 24)
 	_, screen = t:screen(120, 24)
-	has(line(screen, 1), "Ready  Open ▏All▕ Closed")
+	has(line(screen, 1), "Focus  Open ▏All▕ Closed")
 	has(line(screen, 1), "  1 in progress · 6 ready · 2 blocked · 14 open · 4 closed   tree")
 	-- With less room the counts say it shorter.
 	_, screen = t:screen(104, 24)
@@ -888,29 +1133,29 @@ local function test_status_word_column()
 			.. pad("open", 11)
 			.. "  "
 			.. pad("demo-e1", 9)
-			.. "  "
-			.. pad("Build the garden shed", 45)
+			.. "   "
+			.. pad("Build the garden shed", 44)
 			.. "  epic     P1"
 	)
 	eq(
 		line(screen, 4),
-		"   ├ ◐ in progress  " .. pad(".2", 7) .. "  " .. pad("Pour the slab", 45) .. "  " .. pad("", 7) .. "  P1"
+		"   ├ ◐ in progress  " .. pad(".2", 7) .. "   " .. pad("Pour the slab", 44) .. "  " .. pad("", 7) .. "  P1"
 	)
 	eq(
 		line(screen, 5),
-		"   ├ ○ " .. pad("open", 11) .. "  " .. pad(".3", 7) .. "! " .. pad("Frame the walls", 54) .. "  P2"
+		"   ├ ○ " .. pad("open", 11) .. "  " .. pad(".3", 7) .. " ! " .. pad("Frame the walls", 53) .. "  P2"
 	)
-	has(line(screen, 13), "   ○ review       demo-s1    Check the drawings ")
-	has(line(screen, 14), "   ◌ deferred     demo-f1    Plant the hedge ")
+	has(line(screen, 13), "   ○ review       demo-s1     Check the drawings ")
+	has(line(screen, 14), "   ◌ deferred     demo-f1     Plant the hedge ")
 	-- One column less than 80 and the word is gone; the type stays.
 	_, screen = t:screen(79, 20)
 	eq(
 		line(screen, 3),
-		"▌▾ ● " .. pad("demo-e1", 9) .. "  " .. pad("Build the garden shed", 49) .. "  epic     P1"
+		"▌▾ ● " .. pad("demo-e1", 9) .. "   " .. pad("Build the garden shed", 48) .. "  epic     P1"
 	)
 	-- Beside the detail the list is 52 columns at most, so a wide block has no word either.
 	_, screen = t:screen(200, 20)
-	has(line(screen, 3), "▾ ● demo-e1    Build the garden shed ")
+	has(line(screen, 3), "▾ ● demo-e1     Build the garden shed ")
 end
 
 -- What does not fit in the header is left out whole, the scopes last.
@@ -920,7 +1165,7 @@ local function test_header_makes_room()
 	local app = t:load()
 	-- No room for three counts: the one that the scope is about.
 	local _, screen = t:screen(62, 20)
-	eq(line(screen, 1), " beads  demo   Ready ▏Open▕ All  Closed" .. string.rep(" ", 15) .. "6 ready")
+	eq(line(screen, 1), " beads  demo   Focus ▏Open▕ All  Closed" .. string.rep(" ", 15) .. "6 ready")
 	_, screen = t:screen(46, 22)
 	eq(line(screen, 1), " demo · Open ▾" .. string.rep(" ", 24) .. "6 ready")
 	app:scope("all")
@@ -930,16 +1175,16 @@ local function test_header_makes_room()
 	_, screen = t:screen(100, 24)
 	eq(
 		line(screen, 1),
-		" beads  demo     Ready  Open ▏All▕ Closed"
+		" beads  demo     Focus  Open ▏All▕ Closed"
 			.. string.rep(" ", 22)
 			.. "1 doing · 6 ready · 2 blocked   tree"
 	)
 	_, screen = t:screen(62, 20)
-	eq(line(screen, 1), " beads  demo   Ready  Open ▏All▕ Closed" .. string.rep(" ", 15) .. "14 open")
+	eq(line(screen, 1), " beads  demo   Focus  Open ▏All▕ Closed" .. string.rep(" ", 15) .. "14 open")
 	-- A search says what it found before it repeats the query.
 	app:search("polling the servers far too often")
 	_, screen = t:screen(72, 20)
-	eq(line(screen, 1), " beads  demo   Ready  Open ▏All▕ Closed" .. string.rep(" ", 25) .. "0 of 18")
+	eq(line(screen, 1), " beads  demo   Focus  Open ▏All▕ Closed" .. string.rep(" ", 25) .. "0 of 18")
 	_, screen = t:screen(40, 22)
 	eq(line(screen, 1), " demo · All ▾" .. string.rep(" ", 19) .. "0 of 18")
 	_, screen = t:screen(14, 22)
@@ -950,7 +1195,7 @@ local function test_header_makes_room()
 	app = t:load()
 	local grid
 	grid, screen = t:screen(72, 20)
-	eq(line(screen, 1), " beads  the-allotment-society-shed-rebuild…   Ready ▏Open▕ All  Closed")
+	eq(line(screen, 1), " beads  the-allotment-society-shed-rebuild…   Focus ▏Open▕ All  Closed")
 	eq(#app.cache.hits.header, 4)
 	eq(app.cache.hits.header[4].x2, 70)
 	eq(cell(grid, 70, 1), "d")
@@ -958,7 +1203,7 @@ local function test_header_makes_room()
 	_, screen = t:screen(100, 24)
 	eq(
 		line(screen, 1),
-		" beads  the-allotment-society-shed-rebuilding-project-of-next-year     Ready ▏Open▕ All  Closed"
+		" beads  the-allotment-society-shed-rebuilding-project-of-next-year     Focus ▏Open▕ All  Closed"
 	)
 	-- Narrow, the header has the IDs' prefix, which is short.
 	_, screen = t:screen(30, 22)
@@ -1019,10 +1264,61 @@ local function test_draw_budget()
 	has(screen, "Issue number 2999")
 end
 
+-- Focus builds its rows when the list or the folds change, never to draw them.
+local function test_focus_draw_budget()
+	F.clock(0)
+	local list, ready = {}, {}
+	for i = 1, 500 do
+		list[i] = { id = "big-" .. i, title = "Issue number " .. i, priority = i % 5, status = "open" }
+		list[i].issue_type = "bug"
+		ready[i] = { id = "big-" .. i }
+	end
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load({ list = rex.json.encode(list), ready = rex.json.encode(ready), blocked = "[]" })
+	eq(#app.cache.rows, 501)
+	local views = require("beads.views")
+	local build, row, builds, calls = views.build, paint.row, 0, 0
+	views.build = function(...)
+		builds = builds + 1
+		return build(...)
+	end
+	paint.row = function(...)
+		calls = calls + 1
+		return row(...)
+	end
+	local best, screen = math.huge, nil
+	local ok, err = pcall(function()
+		for _ = 1, 5 do
+			calls = 0
+			local grid = F.grid(130, 30)
+			local from = os.clock()
+			draw.draw(app, grid)
+			best = math.min(best, os.clock() - from)
+			assert(calls > 0 and calls <= 30, calls .. " rows painted for 30 lines")
+			screen = F.dump(grid)
+		end
+	end)
+	views.build, paint.row = build, row
+	assert(ok, err)
+	eq(builds, 0, "views.build during draw")
+	has(screen, "Ready to assign · 500")
+	has(screen, "bug  P0")
+	assert(best < 0.02, ("the draw took %.1f ms"):format(best * 1000))
+end
+
 test_golden_wide()
 test_golden_medium()
 test_golden_narrow()
-test_ready_scope_sections()
+test_focus_scope_sections()
+test_golden_focus_sizes()
+test_header_counts_in_focus()
+test_blocker_hint_in_the_footer()
+test_footer_on_an_unfolded_heading()
+test_footer_on_a_folded_heading()
+test_peek_line()
+test_peek_line_keeps_the_row_on_screen()
+test_press_on_the_last_row_under_a_peek_line()
+test_peek_line_fork()
 test_error_screens()
 test_no_project()
 test_first_frame()
@@ -1046,5 +1342,6 @@ test_search_and_lost_cursor()
 test_status_word_column()
 test_header_makes_room()
 test_list_window_follows_the_cursor()
+test_focus_draw_budget()
 test_draw_budget()
 print("draw ok")

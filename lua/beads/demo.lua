@@ -157,6 +157,7 @@ local function seed()
 			2,
 			12,
 			assignee = "jo",
+			labels = { "human" },
 			description = "A book and a pencil on a string, and a sign that asks for names.",
 		},
 		{

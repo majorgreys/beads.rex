@@ -80,7 +80,8 @@ local function press_box(app, box, x, y)
 	overlays.tap_away(app)
 end
 
--- A row: the first press selects it, one on the selected row opens it, one on its fold mark folds or unfolds.
+-- A row: the first press selects it, one on the selected row opens it, one on its fold mark folds or unfolds. Any
+-- press on a heading folds or unfolds it.
 local function press_list(app, x, y)
 	local hits, state = app.cache.hits, app.state
 	local from_detail = app:focus() == "detail"
@@ -96,13 +97,20 @@ local function press_list(app, x, y)
 	local first = app.cache.rows[top_of(app)]
 	local selected = state.cursor == key
 	app:select(key)
-	if hits.fold and x >= hits.fold.x1 and x <= hits.fold.x2 and row.kind ~= "run" and row.folded ~= nil then
+	if row.kind == "section" then
+		app:fold(not row.folded)
+	elseif hits.fold and x >= hits.fold.x1 and x <= hits.fold.x2 and row.kind ~= "run" and row.folded ~= nil then
 		app:fold(not row.folded)
 	elseif selected and not from_detail then
 		app:open_detail()
 	end
 	if first then
-		hold(app, rows.find(app.cache.rows, first.key))
+		local top = rows.find(app.cache.rows, first.key)
+		-- The peek line takes the list's last row: a press there holds the list one row further on.
+		if top and hits.peeks and y == hits.panes.list.y2 and row.issue and app:waits(row.issue.id) then
+			top = top + 1
+		end
+		hold(app, top)
 	end
 end
 

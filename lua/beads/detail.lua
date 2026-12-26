@@ -181,6 +181,37 @@ function M.build(issue, s, width, opts)
 		waiting()
 	end
 
+	-- What it waits on, one line for each issue down the chain: mark, ID, title, then who has it. The title
+	-- is what gives way in a narrow pane.
+	local chain = store.blocker_chain(s, id)
+	local waits_on = {}
+	for _, other in ipairs(store.open_blockers(s, id)) do
+		waits_on[other] = true
+	end
+	if #chain > 0 then
+		gap()
+		put("Waiting on", "heading")
+	end
+	for _, entry in ipairs(chain) do
+		local other = entry.issue
+		local indent = string.rep("  ", entry.depth - 1)
+		local line
+		if other then
+			local tail = other.assignee and "  " .. other.assignee or ""
+			local head = " " .. indent .. mark_of(s, other.status, entry.id) .. " " .. entry.id
+			-- With no room for the ID and the tail, the ID is what stays.
+			if text.width(head) + text.width(tail) > width then
+				tail = ""
+			end
+			head = text.fit(head .. "  " .. other.title, width - text.width(tail))
+			line = { { text = head .. tail } }
+		else
+			line = { { text = text.fit(" " .. indent .. "  " .. entry.id .. "  not loaded", width), style = "dim" } }
+		end
+		lines[#lines + 1] = line
+		targets[#lines] = { line = #lines, x1 = 2 + #indent, x2 = text.width(line[1].text), id = entry.id }
+	end
+
 	-- Text. A row of the list carries these when they are set; a `show` fills in only while it is current, or for an
 	-- issue that has no row.
 	for _, section in ipairs(TEXTS) do
@@ -205,6 +236,15 @@ function M.build(issue, s, width, opts)
 	for _, section in ipairs(RELATIONS) do
 		local name, title = section[1], section[2]
 		local entries = relations[name]
+		if name == "blockers" then
+			-- The open ones stand under "Waiting on"; here are those that are done with, or not loaded.
+			entries = {}
+			for _, entry in ipairs(relations[name]) do
+				if not waits_on[entry.id] then
+					entries[#entries + 1] = entry
+				end
+			end
+		end
 		if #entries > 0 then
 			open_block()
 			if name == "subtasks" then

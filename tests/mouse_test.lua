@@ -45,6 +45,8 @@ local function setup(opts)
 	function block.close() end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	if settings.show_on_rest == nil then
 		settings.show_on_rest = false
 	end
@@ -290,6 +292,42 @@ local function test_tap_fold_mark()
 	eq(app:focus(), "detail")
 end
 
+local function test_tap_on_a_heading_toggles()
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	t.width, t.height = WIDTH, HEIGHT
+	t:draw()
+	local y = line_of(app, "#in_progress")
+	-- One tap on a heading that was not selected, anywhere on its line.
+	t:tap(20, y)
+	eq(app.state.cursor, "#in_progress")
+	eq(app.state.folds["#in_progress"], true)
+	eq(app:focus(), "list")
+	t:tap(2, y)
+	eq(app.state.folds["#in_progress"], false)
+	eq(app:focus(), "list")
+	eq(app.cache.hits.list[y + 1], "demo-e1.2")
+	-- An issue of Focus still selects, then opens.
+	t:tap(2, y + 1)
+	eq(app.state.cursor, "demo-e1.2")
+	eq(app:focus(), "list")
+	t:tap(2, y + 1)
+	eq(app:focus(), "detail")
+	-- From the detail too.
+	t:tap(20, y)
+	eq(app.state.folds["#in_progress"], true)
+	eq(app:focus(), "list")
+	-- During a search a tap folds nothing, and says why.
+	app.state.folds["#in_progress"] = nil
+	app:search("demo")
+	t:draw()
+	y = line_of(app, "#in_progress")
+	t:tap(20, y)
+	eq(app.state.folds["#in_progress"], nil, "no fold during a search")
+	eq(app.cache.toast and app.cache.toast.text, "a search shows every section")
+end
+
 local function test_tap_keeps_the_row_under_the_pointer()
 	local t, app = start(104, 10)
 	-- The last line of the list: a key would scroll it up to keep two rows below the cursor.
@@ -305,20 +343,20 @@ end
 
 local function test_tap_scope()
 	local t, app = start()
-	local hit = header(app, "ready")
+	local hit = header(app, "focus")
 	t:tap(hit.x1, 1)
-	eq(app.state.scope, "ready")
+	eq(app.state.scope, "focus")
 	t:tap(header(app, "open").x2, 1)
 	eq(app.state.scope, "open")
 	-- From the detail, a tap on the list's header goes back to the list.
 	app:open_detail()
 	t:draw()
-	t:tap(header(app, "ready").x1, 1)
-	eq(app.state.scope, "ready")
+	t:tap(header(app, "focus").x1, 1)
+	eq(app.state.scope, "focus")
 	eq(app:focus(), "list")
 	-- Beside the names there is nothing.
 	t:tap(1, 1)
-	eq(app.state.scope, "ready")
+	eq(app.state.scope, "focus")
 end
 
 local function test_tap_back()
@@ -523,11 +561,12 @@ local function test_actions_menu_lists_valid()
 		end
 		return table.concat(out, " ")
 	end
-	eq(listed(), "claim set_status set_priority close new copy_id toggle_view")
+	-- demo-p1 waits on nothing, so there is no way to a blocker.
+	eq(listed(), "claim set_status set_priority close new copy_id copy_brief toggle_view")
 	t:key("esc")
 	app:target().assignee = "kim"
 	t:key(".")
-	eq(listed(), "set_status set_priority close new copy_id toggle_view")
+	eq(listed(), "set_status set_priority close new copy_id copy_brief toggle_view")
 	-- A tap on an item runs it.
 	local hit = app.cache.hits.overlay
 	t:tap(hit.x1 + 3, hit.y1 + 1)
@@ -731,6 +770,21 @@ local function test_tap_view_toggle_in_the_actions_menu()
 	eq(app:overlay(), nil)
 end
 
+local function test_tap_on_a_waiting_on_line()
+	local t, app = start()
+	t:tap(20, line_of(app, "demo-e1.3"))
+	eq(app.state.detail.id, "demo-e1.3")
+	local grid = t:draw()
+	local y = relation_line(app, "demo-e1.2")
+	assert(find(grid, "Waiting on", y - 1), "the line is under its heading")
+	t:tap(70, y)
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-e1.2")
+	eq(app.state.detail.back[1], "demo-e1.3")
+	app:back()
+	eq(app.state.detail.id, "demo-e1.3")
+end
+
 test_tap_select_then_open()
 test_only_a_left_press_acts()
 test_tap_in_the_detail_pane()
@@ -755,4 +809,6 @@ test_tap_view_word()
 test_wheeled_view_survives_a_poll()
 test_tap_fold_mark_of_a_nested_parent()
 test_tap_view_toggle_in_the_actions_menu()
+test_tap_on_a_heading_toggles()
+test_tap_on_a_waiting_on_line()
 print("mouse ok")

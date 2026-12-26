@@ -15,12 +15,13 @@ local function fixture(name)
 	return value
 end
 
-local function snapshot(rows)
+-- bd's ready and blocked sets are the fixtures' unless given.
+local function snapshot(rows, ready, blocked)
 	local s = store.new()
 	store.set_statuses(s, fixture("statuses"))
 	store.load_list(s, rows)
-	store.set_ready(s, fixture("ready"))
-	store.set_blocked(s, fixture("blocked"))
+	store.set_ready(s, ready or fixture("ready"))
+	store.set_blocked(s, blocked or fixture("blocked"))
 	return s
 end
 
@@ -162,17 +163,15 @@ local function test_scopes()
 	eq(#build(s, { scope = "open", view = "list" }), 14)
 end
 
-local function test_ready_sections()
-	local s = loaded("list_all")
-	local rows = build(s, { scope = "ready" })
-	eq(dump(rows), "#in_progress demo-e1.2 #ready demo-e1 demo-e1.4 demo-p1 demo-d1 demo-r1 demo-r2")
-	eq(rows[1].kind, "section")
-	eq(rows[1].selectable, false)
-	eq(rows[1].count, 1)
-	eq(rows[3].count, 6)
-	eq(rows[2].depth, 0, "flat although the view is tree")
-	store.load_list(s, { { id = "demo-r1" } })
-	eq(dump(build(s, { scope = "ready" })), "#ready demo-r1", "an empty section has no line")
+local function test_scope_name()
+	eq(views.scope_name("ready"), "focus", "the old name of the first scope")
+	eq(views.scope_name("focus"), "focus")
+	eq(views.scope_name("open"), "open")
+	eq(views.scope_name("all"), "all")
+	eq(views.scope_name("closed"), "closed")
+	eq(views.scope_name("nope"), nil)
+	eq(views.scope_name(nil), nil)
+	eq(views.scope_name(7), nil)
 end
 
 local function test_closed_parent_ancestor()
@@ -300,12 +299,6 @@ local function test_search_words_and()
 	eq(dump(build(owned, { query = "kim stairs" })), "a")
 end
 
-local function test_search_in_ready()
-	local rows = build(loaded(), { scope = "ready", query = "fence" })
-	eq(dump(rows), "#ready demo-p1")
-	eq(rows[1].count, 1)
-end
-
 local function test_search_keeps_ancestors_dim()
 	local s = loaded()
 	eq(dump(build(s, { query = "slab", folds = { ["demo-e1"] = true } })), "demo-e1? .demo-e1.2", "folds give way")
@@ -341,6 +334,316 @@ local function test_cycle_safe_tree()
 	eq(#build(s, { scope = "all", folds = { a = false, b = false } }), 2)
 end
 
+-- Focus
+
+local function focus(s, opts)
+	opts = opts or {}
+	opts.scope = "focus"
+	return views.build(s, opts)
+end
+
+-- The issue IDs under each section heading, and the headings by key.
+local function parts(rows)
+	local under, heads, key = {}, {}, nil
+	for _, row in ipairs(rows) do
+		if row.kind == "section" then
+			key = row.key
+			under[key], heads[key] = {}, row
+		else
+			table.insert(under[key], row.key)
+		end
+	end
+	for name, list in pairs(under) do
+		under[name] = table.concat(list, " ")
+	end
+	return under, heads
+end
+
+local function headings(rows)
+	local out = {}
+	for _, row in ipairs(rows) do
+		if row.kind == "section" then
+			out[#out + 1] = row.key
+		end
+	end
+	return table.concat(out, " ")
+end
+
+local function ready(...)
+	local rows = {}
+	for i, id in ipairs({ ... }) do
+		rows[i] = { id = id }
+	end
+	return rows
+end
+
+local function blocks(id)
+	return { depends_on_id = id, type = "blocks" }
+end
+
+local function with_human()
+	local rows = fixture("list_open")
+	for _, row in ipairs(rows) do
+		if row.id == "demo-h1" then
+			table.insert(row.labels, "human")
+		end
+	end
+	return snapshot(rows)
+end
+
+local function test_focus_sections_and_rules()
+	local rows = focus(with_human())
+	local under, heads = parts(rows)
+	eq(headings(rows), "#needs_you #in_progress #ready_to_assign #blocked #other_open")
+	eq(under["#needs_you"], "demo-h1")
+	eq(under["#in_progress"], "demo-e1.2")
+	eq(under["#ready_to_assign"], "demo-d1 demo-e1.4 demo-p1 demo-r1 demo-r2")
+	eq(under["#blocked"], "demo-w0z demo-e1.3")
+	eq(under["#other_open"], "demo-e1 demo-s1 demo-f1 demo-c1 demo-c2")
+	for key, count in pairs({
+		["#needs_you"] = 1,
+		["#in_progress"] = 1,
+		["#ready_to_assign"] = 5,
+		["#blocked"] = 2,
+		["#other_open"] = 5,
+	}) do
+		eq(heads[key].count, count, key)
+		eq(heads[key].depth, 0, key)
+		eq(heads[key].selectable, true, key)
+		eq(heads[key].folded, false, key)
+	end
+	eq(#rows, 5 + 14, "every open issue once")
+	local issue_row = by_key(rows, "demo-e1.3")
+	eq(issue_row.kind, "issue")
+	eq(issue_row.depth, 0, "flat although demo-e1.3 has a parent")
+	eq(issue_row.issue.id, "demo-e1.3")
+
+	rows = focus(loaded())
+	under, heads = parts(rows)
+	eq(headings(rows), "#in_progress #ready_to_assign #blocked #other_open", "nobody is asked")
+	eq(under["#other_open"], "demo-e1 demo-h1 demo-s1 demo-f1 demo-c1 demo-c2")
+	eq(heads["#other_open"].count, 6)
+	eq(#rows, 4 + 14)
+	eq(#focus(loaded("list_all")), 4 + 14, "no closed issue")
+end
+
+local function test_focus_rules_edge_cases()
+	local s = snapshot({
+		{ id = "plain" },
+		{ id = "wip", status = "in_progress", dependencies = { blocks("plain") } },
+		{ id = "taken", assignee = "sam" },
+		{ id = "epic", issue_type = "epic" },
+		{ id = "asked", status = "blocked", labels = { "human" } },
+		{ id = "humane", labels = { "humans" } },
+	}, ready("plain", "taken", "epic", "humane"), {})
+	local function section(id)
+		return views.section_of(s, id)
+	end
+	eq(section("plain"), "#ready_to_assign")
+	eq(section("wip"), "#blocked", "in progress, and waiting")
+	eq(section("taken"), "#other_open", "ready, and somebody has it")
+	eq(section("epic"), "#other_open", "a ready epic")
+	eq(section("asked"), "#needs_you", "the label comes first")
+	eq(section("humane"), "#ready_to_assign", "the label `human`, exactly")
+	local under = parts(focus(s))
+	eq(under["#other_open"], "epic taken")
+	eq(under["#blocked"], "wip")
+
+	s = snapshot(
+		{ { id = "a" }, { id = "b", status = "blocked" }, { id = "c" } },
+		{},
+		{ { id = "c", blocked_by = {} } }
+	)
+	eq(views.section_of(s, "a"), "#other_open", "open, and bd does not call it ready")
+	eq(views.section_of(s, "b"), "#blocked", "the status")
+	eq(views.section_of(s, "c"), "#blocked", "bd's blocked set, whatever it names")
+
+	s = snapshot({
+		{ id = "open" },
+		{ id = "pin", status = "pinned" },
+		{ id = "waits", dependencies = { blocks("open") } },
+		{ id = "free", dependencies = { blocks("pin") } },
+	}, ready("waits", "free"), {})
+	eq(views.section_of(s, "waits"), "#blocked", "ready in bd's word, and waiting on an open issue")
+	eq(views.section_of(s, "free"), "#ready_to_assign", "a pinned issue holds nothing up")
+end
+
+local function test_focus_parent_with_closed_children_stays_put()
+	eq(views.section_of(loaded(), "demo-p1"), "#ready_to_assign", "its children are not loaded")
+	local s = loaded("list_all")
+	eq(views.section_of(s, "demo-p1"), "#ready_to_assign", "its children are closed")
+	eq(views.section_of(s, "demo-x9"), nil, "closed")
+	eq(views.section_of(s, "demo-nobody"), nil, "unknown")
+	s = snapshot({
+		{ id = "p" },
+		{ id = "p.1", parent = "p", status = "closed" },
+		{ id = "p.2", parent = "p" },
+	}, ready("p", "p.2"), {})
+	eq(views.section_of(s, "p"), "#other_open", "one child is open")
+	eq(views.section_of(s, "p.2"), "#ready_to_assign")
+end
+
+local function reason_of(rows, key)
+	local reason = assert(by_key(rows, key), "no row " .. key).reason
+	if reason then
+		return reason.text, reason.role
+	end
+end
+
+local function test_focus_reason_column()
+	local rows = focus(loaded())
+	for _, case in ipairs({
+		{ "demo-e1.3", "← demo-e1.2", "blocked" },
+		{ "demo-w0z", "← demo-e1.2", "blocked" }, -- and sam has it
+		{ "demo-e1.2", "alex", "dim" },
+		{ "demo-e1", "epic · 3 open", "dim" },
+		{ "demo-r1", "bug", "dim" },
+		{ "demo-r2" },
+	}) do
+		local value, role = reason_of(rows, case[1])
+		eq(value, case[2], case[1])
+		eq(role, case[3], case[1])
+	end
+	rows = focus(loaded("list_all"))
+	eq(reason_of(rows, "demo-p1"), "chore", "its children are closed")
+	eq(reason_of(rows, "demo-e1"), "epic · 3 open", "the closed child is not counted")
+end
+
+local function test_focus_reason_parent_not_epic()
+	local s = snapshot({
+		{ id = "p" },
+		{ id = "p.1", parent = "p" },
+		{ id = "p.2", parent = "p" },
+	}, {}, {})
+	eq(reason_of(focus(s), "p"), "task · 2 open")
+end
+
+local function test_focus_reason_is_cut()
+	local s = snapshot({ { id = "a", assignee = string.rep("n", 40) } }, {}, {})
+	local value = reason_of(focus(s), "a")
+	eq(value, string.rep("n", 15) .. "…")
+	eq(rex.text.width(value), 16)
+end
+
+local function test_focus_order()
+	local s = snapshot({
+		{ id = "x-10", updated_at = "2026-12-01T10:00:00Z" },
+		{ id = "x-9", updated_at = "2026-12-01T10:00:00Z" },
+		{ id = "m-a", updated_at = "2026-12-04T10:00:00Z" },
+		{ id = "m-b", updated_at = "2026-12-05T10:00:00Z" },
+		{ id = "d1", priority = 1, status = "deferred", updated_at = "2026-12-01T10:00:00Z" },
+		-- One open issue waits on a1. Its children and the closed w4 do not count, or it would come before a2,
+		-- being the newer of the two.
+		{ id = "a1", priority = 1, updated_at = "2026-12-09T10:00:00Z" },
+		{ id = "a2", priority = 1, updated_at = "2026-12-01T10:00:00Z" },
+		{ id = "k1", priority = 4, dependencies = { { depends_on_id = "a1", type = "parent-child" } } },
+		{ id = "k2", priority = 4, dependencies = { { depends_on_id = "a1", type = "parent-child" } } },
+		{ id = "w1", dependencies = { blocks("a2") } },
+		{ id = "w2", dependencies = { blocks("a2") } },
+		{ id = "w3", dependencies = { blocks("a1") } },
+		{ id = "w4", status = "closed", dependencies = { blocks("a1") } },
+		{ id = "z0", priority = 0, updated_at = "2026-11-01T10:00:00Z" },
+	}, {}, {})
+	local rows = focus(s)
+	local under = parts(rows)
+	eq(headings(rows), "#blocked #other_open")
+	eq(under["#blocked"], "w1 w2 w3")
+	eq(under["#other_open"], "z0 a2 a1 d1 m-b m-a x-9 x-10 k1 k2")
+end
+
+local function test_focus_search_counts()
+	local s = loaded()
+	local rows = focus(s, { query = "door" })
+	local under, heads = parts(rows)
+	eq(headings(rows), "#in_progress #blocked", "a section with no match is absent")
+	eq(under["#in_progress"], "demo-e1.2")
+	eq(under["#blocked"], "demo-w0z")
+	eq(heads["#blocked"].count, 1, "what the query left")
+	eq(select(2, focus(s, { query = "demo-w0z" })), "demo-w0z", "the ID that the query names")
+
+	rows = focus(s, { query = "door", folds = { ["#blocked"] = true } })
+	under, heads = parts(rows)
+	eq(under["#blocked"], "demo-w0z", "a search unfolds")
+	eq(heads["#blocked"].folded, false)
+
+	local many = {}
+	for i = 1, 25 do
+		many[i] = { id = "t-" .. i, title = "Paint" }
+	end
+	many[26] = { id = "u-1", title = "Sand" }
+	rows = focus(snapshot(many, {}, {}), { query = "paint" })
+	under, heads = parts(rows)
+	eq(heads["#other_open"].count, 25)
+	eq(heads["#other_open"].folded, false, "not by the 20 rule while a query is set")
+	eq(#rows, 26)
+end
+
+local function test_focus_other_open_folds_past_20()
+	local many = { { id = "r-1" }, { id = "r-2" } }
+	for i = 1, 25 do
+		many[#many + 1] = { id = "t-" .. i }
+	end
+	local s = snapshot(many, ready("r-1", "r-2"), {})
+	local rows = focus(s)
+	local under, heads = parts(rows)
+	eq(heads["#other_open"].folded, true)
+	eq(heads["#other_open"].count, 25)
+	eq(under["#other_open"], "", "the heading only")
+	eq(under["#ready_to_assign"], "r-1 r-2")
+	eq(#rows, 4)
+
+	rows = focus(s, { folds = { ["#other_open"] = false, ["#ready_to_assign"] = true } })
+	under, heads = parts(rows)
+	eq(heads["#other_open"].folded, false, "unfolded by hand")
+	eq(heads["#other_open"].count, 25)
+	eq(heads["#ready_to_assign"].folded, true, "folded by hand")
+	eq(heads["#ready_to_assign"].count, 2)
+	eq(under["#ready_to_assign"], "")
+	eq(#rows, 2 + 25)
+
+	table.remove(many)
+	table.remove(many)
+	table.remove(many)
+	table.remove(many)
+	table.remove(many)
+	_, heads = parts(focus(snapshot(many, {}, {})))
+	eq(heads["#other_open"].count, 22)
+	eq(heads["#other_open"].folded, true, "more than 20")
+	table.remove(many)
+	table.remove(many)
+	_, heads = parts(focus(snapshot(many, {}, {})))
+	eq(heads["#other_open"].count, 20)
+	eq(heads["#other_open"].folded, false, "20 are shown")
+end
+
+local function test_focus_build_time()
+	local many, statuses = {}, { "open", "in_progress", "blocked", "deferred", "open" }
+	local set = {}
+	for i = 1, 500 do
+		many[i] = {
+			id = "big-" .. i,
+			title = "Issue " .. i,
+			status = statuses[i % 5 + 1],
+			priority = i % 5,
+			updated_at = ("2026-12-%02dT10:00:00Z"):format(i % 28 + 1),
+			labels = i % 50 == 0 and { "human" } or nil,
+			dependencies = i > 10 and { blocks("big-" .. (i % 10 + 1)) } or nil,
+		}
+		if i % 3 == 0 then
+			set[#set + 1] = { id = "big-" .. i }
+		end
+	end
+	local s = snapshot(many, set, {})
+	local best = math.huge
+	for _ = 1, 5 do
+		local start = os.clock()
+		local rows = focus(s, { folds = { ["#other_open"] = false } })
+		best = math.min(best, os.clock() - start)
+		assert(#rows > 500, "every issue has a row")
+	end
+	assert(best < 0.05, ("Focus of 500 issues took %.1f ms"):format(best * 1000))
+end
+
 test_open_tree_shape()
 test_guides_below_the_first_level()
 test_siblings_in_natural_id_order()
@@ -348,7 +651,7 @@ test_roots_in_flat_order()
 test_root_ranks_by_its_best_member()
 test_flat_sort_order()
 test_scopes()
-test_ready_sections()
+test_scope_name()
 test_closed_parent_ancestor()
 test_parent_not_loaded()
 test_default_folds()
@@ -356,9 +659,18 @@ test_ancestors_are_not_folded()
 test_closed_run_elided()
 test_user_fold_overrides()
 test_search_words_and()
-test_search_in_ready()
 test_search_keeps_ancestors_dim()
 test_search_exact_id_jumps()
 test_cycle_safe_tree()
+test_focus_sections_and_rules()
+test_focus_rules_edge_cases()
+test_focus_parent_with_closed_children_stays_put()
+test_focus_reason_column()
+test_focus_reason_parent_not_epic()
+test_focus_reason_is_cut()
+test_focus_order()
+test_focus_search_counts()
+test_focus_other_open_folds_past_20()
+test_focus_build_time()
 
 print("views ok")

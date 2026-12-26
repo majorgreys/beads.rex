@@ -2,22 +2,24 @@
 -- what to show and leave the words and colours to the painter. The store is only read.
 
 local store = require("beads.store")
+local text = require("beads.text")
 
 local M = {}
+
+local SCOPES = { focus = true, open = true, all = true, closed = true }
+
+-- The scope that a setting, an option, a saved state or a method call names, or nil. Focus was "ready" once: this
+-- is the one place that knows.
+function M.scope_name(value)
+	if value == "ready" then
+		return "focus"
+	end
+	return SCOPES[value] and value or nil
+end
 
 local function closed(s, id)
 	local one = s.by_id[id]
 	return one ~= nil and store.category(s, one.status) == "closed"
-end
-
--- In progress, or in bd's ready set.
-local function active(s, id)
-	local one = s.by_id[id]
-	if not one then
-		return false
-	end
-	local category = store.category(s, one.status)
-	return category == "in_progress" or category ~= "closed" and s.ready[id] == true
 end
 
 -- Every ID below `id`, each once, from an index of children.
@@ -59,8 +61,6 @@ local function in_scope(s, scope, id)
 		return true
 	elseif scope == "closed" then
 		return closed(s, id)
-	elseif scope == "ready" then
-		return active(s, id)
 	end
 	return not closed(s, id)
 end
@@ -172,18 +172,154 @@ local function flat(s, ids)
 	return rows
 end
 
--- The Ready scope: what is in progress, then what is ready, each under its own line.
-local function sections(s, ids)
-	local parts = { { key = "#in_progress", ids = {} }, { key = "#ready", ids = {} } }
+-- Each run of digits behind its length, so that 9 sorts before 10.
+local function natural(id)
+	return (
+		id:gsub("%d+", function(digits)
+			digits = digits:gsub("^0+(%d)", "%1")
+			return ("%03d"):format(#digits) .. digits
+		end)
+	)
+end
+
+local function by_id_order(a, b)
+	local x, y = natural(a), natural(b)
+	if x ~= y then
+		return x < y
+	end
+	return a < b
+end
+
+-- Focus
+
+local SECTIONS = { "#needs_you", "#in_progress", "#ready_to_assign", "#blocked", "#other_open" }
+M.SECTIONS = SECTIONS
+
+-- Other open starts folded when it holds more than this.
+local OTHER_OPEN_SHOWN = 20
+
+local function has_label(one, name)
+	for _, label in ipairs(one.labels) do
+		if label == name then
+			return true
+		end
+	end
+	return false
+end
+
+-- The Focus section of an open issue: the first whose rule it meets. nil for a closed issue and for one that the
+-- snapshot does not hold.
+function M.section_of(s, id)
+	local one = s.by_id[id]
+	if not one or closed(s, id) then
+		return nil
+	end
+	if has_label(one, "human") then
+		return "#needs_you"
+	end
+	local category = store.category(s, one.status)
+	local waits = #store.open_blockers(s, id) > 0
+	if category == "in_progress" and not waits then
+		return "#in_progress"
+	elseif
+		s.ready[id]
+		and not waits
+		and not one.assignee
+		and one.type ~= "epic"
+		and not any(s.children[id] or {}, not_closed, s)
+	then
+		return "#ready_to_assign"
+	elseif category == "blocked" or s.blocked_by[id] ~= nil or waits then
+		return "#blocked"
+	end
+	return "#other_open"
+end
+
+-- How many issues that are not closed wait on `id`.
+local function waiting(s, id)
+	local count = 0
+	for _, dependent in ipairs(s.dependents[id] or {}) do
+		if dependent.type == "blocks" and not closed(s, dependent.id) then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+-- Priority, then what more issues wait on, then newest, then ID.
+local function in_focus_order(s, ids)
+	local keys = {}
 	for _, id in ipairs(ids) do
-		table.insert(parts[rank(s, s.by_id[id]) == 1 and 1 or 2].ids, id)
+		local one = s.by_id[id]
+		keys[id] = { one.priority, waiting(s, id), one.updated_at or "", natural(id) }
+	end
+	table.sort(ids, function(a, b)
+		local x, y = keys[a], keys[b]
+		if x[1] ~= y[1] then
+			return x[1] < y[1]
+		elseif x[2] ~= y[2] then
+			return x[2] > y[2]
+		elseif x[3] ~= y[3] then
+			return x[3] > y[3]
+		elseif x[4] ~= y[4] then
+			return x[4] < y[4]
+		end
+		return a < b
+	end)
+	return ids
+end
+
+local REASON_CELLS = 16
+
+-- What a Focus row says on its right: what the issue waits on, else who has it, else what it is. nil for a plain one.
+local function reason_of(s, one)
+	local value, role = nil, "dim"
+	local blocker = store.open_blockers(s, one.id)[1]
+	if blocker then
+		value, role = "← " .. blocker, "blocked"
+	elseif one.assignee then
+		value = one.assignee
+	else
+		local open = 0
+		for _, child in ipairs(s.children[one.id] or {}) do
+			open = open + (not_closed(s, child) and 1 or 0)
+		end
+		if open > 0 then
+			value = one.type .. " · " .. open .. " open"
+		elseif one.type ~= (s.types[1] and s.types[1].name or "task") then
+			value = one.type
+		end
+	end
+	return value and { text = text.fit(value, REASON_CELLS), role = role }
+end
+
+-- The Focus scope: each open issue once, under the heading of its section. A search unfolds every section.
+local function focus(s, ids, folds, searching)
+	local parts = {}
+	for _, key in ipairs(SECTIONS) do
+		parts[key] = {}
+	end
+	for _, id in ipairs(ids) do
+		table.insert(parts[M.section_of(s, id)], id)
 	end
 	local rows = {}
-	for _, part in ipairs(parts) do
-		if #part.ids > 0 then
-			rows[#rows + 1] = { kind = "section", key = part.key, count = #part.ids, depth = 0, selectable = false }
-			for _, row in ipairs(flat(s, part.ids)) do
-				rows[#rows + 1] = row
+	for _, key in ipairs(SECTIONS) do
+		local part = parts[key]
+		if #part > 0 then
+			local folded = folds[key]
+			if searching then
+				folded = false
+			elseif folded == nil then
+				folded = key == "#other_open" and #part > OTHER_OPEN_SHOWN
+			end
+			rows[#rows + 1] =
+				{ kind = "section", key = key, count = #part, depth = 0, selectable = true, folded = folded }
+			if not folded then
+				for _, id in ipairs(in_focus_order(s, part)) do
+					local row = issue_row(s.by_id[id])
+					row.reason = reason_of(s, row.issue)
+					rows[#rows + 1] = row
+				end
 			end
 		end
 	end
@@ -201,24 +337,6 @@ local function issue_of(s, id)
 	local stub = { id = id, title = "", description = "", status = "closed", priority = 2, type = "task" }
 	stub.labels, stub.deps, stub.comment_count = {}, {}, 0
 	return stub, true
-end
-
--- Each run of digits behind its length, so that 9 sorts before 10.
-local function natural(id)
-	return (
-		id:gsub("%d+", function(digits)
-			digits = digits:gsub("^0+(%d)", "%1")
-			return ("%03d"):format(#digits) .. digits
-		end)
-	)
-end
-
-local function by_id_order(a, b)
-	local x, y = natural(a), natural(b)
-	if x ~= y then
-		return x < y
-	end
-	return a < b
 end
 
 -- The hits and their ancestors: who is there (in ID order), who is under whom (the same, so that a change of status
@@ -407,8 +525,8 @@ function M.build(s, opts)
 			end
 		end
 	end
-	if scope == "ready" then
-		return sections(s, ids), jump
+	if scope == "focus" then
+		return focus(s, ids, folds, words ~= nil), jump
 	elseif opts.view == "list" then
 		return flat(s, ids), jump
 	end

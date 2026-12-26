@@ -5,36 +5,52 @@ as a popup or a pane. It shows the issues of the project you are working in as a
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
 ```
- beads  lighthouse     Ready ▏Open▕ All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   tree
+ beads  lighthouse    ▏Focus▕ Open  All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   list
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
-▌▾ ● light-k3  Relight the lamp      epic        P1 │ ● open · epic · P1                       light-k3
-   ├ ◐ .2      Order the replaceme…              P1 │ Relight the lamp
-   ├ ○ .3    ! Fit the lens                      P1 │ updated 10 d ago
-   └ ○ .4    ! Test the beam at ni…              P2 │ labels: lamp
- ▾ ● light-t7  Make the tower safe…  epic        P2 │
-   ├ ● .1      Handrail is loose o…  bug         P0 │ Subtasks 0/3
-   └ ● .2      Repaint the gallery…              P3 │  ◐ light-k3.2  Order the replacement lens
-   ● light-z1  Sign off the harbou…  inspection  P2 │  ○ light-k3.3  Fit the lens
-   ● light-b2  Fog signal sounds t…  bug         P2 │  ○ light-k3.4  Test the beam at night
-   ● light-d4  Write the keeper's …              P3 │
-   ○ light-q5  Visitor log at the …  feature     P2 │
-   ◌ light-m9  Clear the gutters o…  chore       P4 │
+ Needs you · 1                                      │ ○ open · task · P2                     light-k3.4
+ ○ light-q5     Visitor log at …  jo             P2 │ Test the beam at night
+ In progress · 1                                    │ updated 9 d ago
+ ◐ light-k3.2   Order the repla…  mara           P1 │
+ Ready to assign · 4                                │ Waiting on
+ ● light-t7.1   Handrail is loo…  bug            P0 │  ○ light-k3.3  Fit the lens
+ ● light-z1     Sign off the ha…  inspection     P2 │    ◐ light-k3.2  Order the replacement lens  mara
+ ● light-d4     Write the keepe…                 P3 │
+ ● light-t7.2   Repaint the gal…                 P3 │ Description
+ Blocked · 2                                        │ From the harbour wall and from the boat, 5 miles
+ ○ light-k3.3 ! Fit the lens      ← light-k3.2   P1 │ out.
+▌○ light-k3.4 ! Test the beam a…  ← light-k3.3   P2 │
+ Other open · 4                                     │ Part of
+ ● light-k3     Relight the lamp  epic · 3 open  P1 │  ● light-k3  Relight the lamp
+ ● light-b2     Fog signal soun…  jo             P2 │
+ ● light-t7     Make the tower …  epic · 2 open  P2 │
+ ◌ light-m9     Clear the gutte…  chore          P4 │
 ────────────────────────────────────────────────────┴───────────────────────────────────────────────────
- ↩ detail · / search · a claim · s status · p priority · x close · n new · ? help           fresh · 1 s
+ ↩ detail · / search · b blocker · a claim · s status · p priority · x close · ? help       fresh · 1 s
 ```
 
 Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time:
 
 ```
- light · Open ▾                 7 ready
+ light · Focus ▾                7 ready
 ────────────────────────────────────────
-▌▾ ● k3  Relight the lamp            P1
-   ├ ◐ .2  Order the replacement l…  P1
-   ├ ○ .3 ! Fit the lens             P1
-   └ ○ .4 ! Test the beam at night   P2
- ▾ ● t7  Make the tower safe for v…  P2
-   ├ ● .1  Handrail is loose on th…  P0
-   └ ● .2  Repaint the gallery rail  P3
+ Needs you · 1
+ ○ q5  Visitor log at the door       P2
+ In progress · 1
+ ◐ k3.2  Order the replacement lens  P1
+ Ready to assign · 4
+ ● t7.1  Handrail is loose on the …  P0
+ ● z1  Sign off the harbour inspec…  P2
+ ● d4  Write the keeper's handbook   P3
+ ● t7.2  Repaint the gallery rail    P3
+ Blocked · 2
+ ○ k3.3 ! Fit the lens               P1
+▌○ k3.4 ! Test the beam at night     P2
+ Other open · 4
+ ● k3  Relight the lamp              P1
+ ● b2  Fog signal sounds twice       P2
+ ● t7  Make the tower safe for vis…  P2
+ ◌ m9  Clear the gutters of the ke…  P4
+ light-k3.4  waits on light-k3.3
 ────────────────────────────────────────
  ↩ open · / find · . actions · ? help
 ```
@@ -107,11 +123,37 @@ rex.bind("alt+cmd+b", "beads")                           -- a popup over the win
 rex.bind("alt+shift+cmd+b", "beads", { type = "pane" })  -- a pane beside the one in front
 ```
 
+## Focus
+
+The viewer starts on Focus. It shows every issue that is not closed once, in the first section that fits:
+
+| Section | What is in it |
+|---|---|
+| Needs you | has the label `human` |
+| In progress | in progress, with no open blocker |
+| Ready to assign | ready for bd, with no assignee and no open child, and not an epic |
+| Blocked | has an open blocker, or bd or its status says blocked |
+| Other open | the rest; folded at first when it holds more than 20 |
+
+A section with no issue is left out. A row says on its right what the issue waits on, such as `← proj-12`, or else
+who has it, how many children are open, or its type. A search unfolds every section.
+
+The cursor can stand on a heading. `h` on an issue goes to its heading, `h` on a heading folds it, `l` unfolds it
+or goes to its first issue, and `↩` or a tap folds or unfolds it. `Z` folds or unfolds all of them.
+
+The detail of an issue with open blockers lists them under "Waiting on", above the description, and `b` goes to the
+first one. Where the list is all there is, a line at its foot says `<id>  waits on <id>`. `t` shows the selected
+issue in the tree of Open.
+
+`Y` copies a brief for an agent: fixed text with the issue's ID, and nothing from its title or description. For an
+issue under Ready to assign it says to claim the issue before starting. For any other it says to look and not claim.
+
 ## Opening it
 
 The action `beads` opens the project of the folder that the focused terminal is in. Pressed again, it gives an
-open viewer the focus, and closes a popup that has it. A tab holds one popup and one pane at most. The action is in
-the command palette as Beads.
+open viewer the focus, and minimizes a popup that has it; pressed once more, it brings the same viewer back. A tab
+holds one popup and one pane at most. The action is in the command palette as Beads. If the key does nothing, "Beads"
+in the command palette works. This was seen with the Mac app attached to a remote server.
 
 A block can also be opened without the action, on any folder inside a project:
 
@@ -126,6 +168,10 @@ rex block call -b BLOCK select '{"id":"proj-12"}'
 rex block call -b BLOCK close '{"id":"proj-12","reason":"Done"}'
 rex block call -b BLOCK new '{"title":"Order the hinges","type":"chore","priority":3}'
 ```
+
+`scope_focus` shows Focus, `blocker` goes to what an issue waits on and `copy_brief` copies the brief; the last two
+take an `id`, or else act on the selected issue. There is no `scope_ready` any more. A `keys = { scope_ready = … }`
+override still works, as `scope_focus`.
 
 A write returns as soon as it is sent. What bd made of it comes as the block's `wrote` event.
 
@@ -154,20 +200,23 @@ reason and no question.
 | `↩` | open the detail |
 | `tab` | the other pane |
 | `h` `l` `←` `→` | fold or go to the parent, unfold or go to the first child |
+| `h` `l` `↩` on a heading | fold it, unfold it or go to its first issue, fold or unfold |
 | `Z` | fold or unfold all |
-| `t` | tree or list |
-| `1` `2` `3` `4` | Ready, Open, All, Closed |
+| `t` | tree or list; in Focus, the selected issue in the tree of Open |
+| `1` `2` `3` `4` | Focus, Open, All, Closed |
 | `C` | show or hide closed issues |
 | `/` | search |
 
 | The selected issue | |
 |---|---|
+| `b` | go to the first open blocker |
 | `a` | claim |
 | `s` | set the status |
 | `p` | set the priority |
 | `x` | close with a reason, or reopen |
 | `n` `ctrl+n` | new issue |
 | `y` | copy the ID |
+| `Y` | copy a brief for an agent |
 | `.` | actions |
 
 | Detail | |
@@ -189,7 +238,7 @@ is under it. A tap on a phone is a press.
 | `bd` | `"bd"` | a name that is looked for on the PATH of your login shell, or an absolute path; `~/` is your home folder |
 | `projects` | `{}` | `name = { dir = "/path" }` or `name = { beads_dir = "/path/.beads" }` |
 | `default_project` | none | the project of a block that is opened with no folder |
-| `scope` | `"open"` | `"ready"`, `"open"`, `"all"` or `"closed"`, until you choose another |
+| `scope` | `"focus"` | `"focus"`, `"open"`, `"all"` or `"closed"`, until you choose another; `"ready"` is read as `"focus"` |
 | `view` | `"tree"` | `"tree"` or `"list"`, until you choose another |
 | `layout` | `"side"` | where a block 100 columns wide and 24 lines tall puts the detail: `"side"` by side with the list, or `"below"` it. A smaller block lays out as it always does. A block keeps what `v` chose |
 | `poll` | `{ focused = 5, unfocused = 15, idle = 60 }` | seconds between reads; `false` turns them off |

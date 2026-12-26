@@ -105,6 +105,8 @@ local function action_items(app, one)
 	local items = {}
 	for _, command in ipairs(app.keymap.commands) do
 		local applies = one and command.context == "issue" and command.keys[1] and command.name ~= "actions"
+		-- Its key still says there is nothing to wait on; the menu does not offer it.
+		applies = applies and (command.name ~= "blocker" or app:waits(one.id))
 		if applies and (not command.valid or command.valid(app, one.id)) then
 			items[#items + 1] = { key = command.keys[1], label = app.keymap:title(command, app), value = command.name }
 		end
@@ -113,6 +115,9 @@ local function action_items(app, one)
 	if toggle.keys[1] then
 		-- Named by what it switches to.
 		local label = app.state.view == "tree" and "show as list" or "show as tree"
+		if app.state.scope == "focus" then
+			label = "show in tree"
+		end
 		items[#items + 1] = { key = toggle.keys[1], label = label, value = toggle.name }
 	end
 	local layout = app.keymap:command("toggle_layout")
@@ -723,7 +728,9 @@ local function draw_picker(app, frame, box)
 		if item.mark then
 			col = inside:print(col, line, span(item.mark.text, item.mark.role, dim), span(" "))
 		end
-		inside:print(col, line, span(text.fit(item.label, math.max(1, inner - col + 1 - 8)), item.role, dim))
+		-- Only a row that shows `←now` keeps room for it.
+		local room = inner - col + 1 - (item.now and 8 or 1)
+		inside:print(col, line, span(text.fit(item.label, math.max(1, room)), item.role, dim))
 		if item.now then
 			inside:print(inner - 5, line, span("←now", "dim"))
 		end

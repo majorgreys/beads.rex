@@ -1,4 +1,4 @@
- beads  demo   Ready ▏Open▕ All  Closed
+ beads  demo   Focus ▏Open▕ All  Closed
 ────────────────────────────────────────────────────────────────────────
 
  bd did not answer in 15 s.

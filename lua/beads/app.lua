@@ -34,7 +34,7 @@ local LIST_HEIGHT, DETAIL_HEIGHT, DETAIL_WIDTH = 20, 10, 60 -- until the painter
 local WIDE, NARROW = 100, 60
 local STACK_FROM = 24 -- lines, as in draw.lua: below this a wide block has the detail beside the list
 
-local SCOPES = { ready = true, open = true, all = true, closed = true }
+local SCOPES = { focus = true, open = true, all = true, closed = true }
 local LISTS_ALL = { all = true, closed = true } -- the scopes that need `bd list --all`
 local VIEWS = { tree = true, list = true }
 local LAYOUTS = { side = true, below = true }
@@ -64,7 +64,7 @@ function App.of(block, deps)
 	local state, cache = block.state, block.cache
 	local is_new = state.v == nil
 	state.v = 1
-	state.scope = state.scope or settings.scope or "open"
+	state.scope = views.scope_name(state.scope) or views.scope_name(settings.scope) or "focus"
 	state.view = state.view or settings.view or "tree"
 	state.layout = state.layout or settings.layout or "side"
 	state.query = state.query or ""
@@ -276,7 +276,7 @@ function App:start(opts)
 	self.opts = opts or self.block.options or {}
 	-- The options are for the block's first run; after that the saved state wins.
 	if self.is_new then
-		state.scope = SCOPES[self.opts.scope] and self.opts.scope or state.scope
+		state.scope = views.scope_name(self.opts.scope) or state.scope
 		state.view = VIEWS[self.opts.view] and self.opts.view or state.view
 		state.layout = LAYOUTS[self.opts.layout] and self.opts.layout or state.layout
 		cache.want = issue.valid_id(self.opts.select) and self.opts.select or nil
@@ -684,7 +684,19 @@ function App:row()
 	return self.cache.rows[index_of(self, self.state.cursor) or 0]
 end
 
+-- The heading of a Focus section, when the list has the focus and the cursor is on one.
+function App:heading()
+	local row = self.state.focus == "list" and self:row()
+	return row and row.kind == "section" and row or nil
+end
+
+-- The row to select when none is: the first with an issue, so that a new viewer is not on a heading.
 local function first_row(list)
+	for _, row in ipairs(list) do
+		if row.issue then
+			return row
+		end
+	end
 	return list[rows.move(list, 0, 1)]
 end
 
@@ -836,8 +848,17 @@ function App:select(key)
 	return true
 end
 
+-- The key of the heading that the row at `at` is under.
+local function heading_of(list, at)
+	for i = at, 1, -1 do
+		if list[i].kind == "section" then
+			return list[i].key
+		end
+	end
+end
+
 -- true folds the selected row, or goes to its parent when there is nothing to fold; false unfolds it, or goes to
--- its first child.
+-- its first child. In Focus an issue's parent is the heading of its section, and a heading's children are its rows.
 function App:fold(folded)
 	local state, list = self.state, self.cache.rows
 	local at = index_of(self, state.cursor)
@@ -853,39 +874,80 @@ function App:fold(folded)
 			self:rebuild(true)
 			return settle(self)
 		end
+	elseif row.kind == "section" and folded and state.query ~= "" then
+		-- A search shows every section, so a fold would not be seen until it is cleared.
+		local why = "a search shows every section"
+		self:say(why)
+		return nil, why
 	elseif row.folded ~= nil and row.folded ~= folded then
 		state.folds[row.key] = folded
 		self:rebuild(true)
 		return settle(self)
 	end
 	if folded then
+		if state.scope == "focus" and row.issue then
+			parent = heading_of(list, at)
+		end
 		go(self, index_of(self, parent))
-	elseif list[at + 1] and list[at + 1].depth > row.depth then
+	elseif list[at + 1] and (row.kind == "section" or list[at + 1].depth > row.depth) then
 		go(self, at + 1)
 	end
 end
 
--- Folds every parent when one is open, else unfolds them all.
+-- Folds every parent when one is open, else unfolds them all. In Focus it is the sections, those with no row too.
 function App:fold_all()
 	local state, cache = self.state, self.cache
 	local open = false
 	for _, row in ipairs(cache.rows) do
 		open = open or row.kind ~= "run" and row.folded == false
 	end
-	for key in pairs(state.folds) do
-		if key:sub(1, 1) == "#" then
-			-- The runs of closed issues go back to what they were.
-			state.folds[key] = nil
+	if state.scope == "focus" then
+		for _, key in ipairs(views.SECTIONS) do
+			state.folds[key] = open
 		end
-	end
-	for id in pairs(cache.store.children) do
-		state.folds[id] = open
+		-- Folding takes the issue's row away: the cursor goes to its own heading, not the row in its place.
+		local at = index_of(self, state.cursor)
+		if open and at and cache.rows[at].issue then
+			state.cursor = heading_of(cache.rows, at)
+		end
+	else
+		for key in pairs(state.folds) do
+			if key:sub(1, 5) == "#run:" then
+				-- The runs of closed issues go back to what they were.
+				state.folds[key] = nil
+			end
+		end
+		for id in pairs(cache.store.children) do
+			state.folds[id] = open
+		end
 	end
 	self:rebuild(true)
 	settle(self)
 end
 
+-- The Open tree with the cursor on an issue, its ancestors unfolded; with no ID, on the first row.
+function App:show_in_tree(id)
+	local state = self.state
+	if id then
+		for _, parent in ipairs(store.ancestors(self.cache.store, id)) do
+			state.folds[parent] = false
+		end
+	else
+		state.cursor = nil
+	end
+	state.view = "tree"
+	self:scope("open")
+	if id then
+		self:select(id)
+	end
+end
+
 function App:toggle_view()
+	-- Focus has no tree of its own: it shows the selected issue in Open's.
+	if self.state.scope == "focus" then
+		local row = self:row()
+		return self:show_in_tree(row and row.issue and row.issue.id)
+	end
 	self.state.view = self.state.view == "tree" and "list" or "tree"
 	self:rebuild(true)
 	settle(self)
@@ -913,7 +975,13 @@ function App:scope(name)
 		return nil, "unknown scope: " .. tostring(name)
 	end
 	state.scope = name
+	local was = state.cursor
 	self:rebuild(true)
+	-- The row in the place of one that this scope leaves out may be a heading: then as when none is selected.
+	local row = state.cursor ~= was and self:row()
+	if row and row.kind == "section" then
+		state.cursor = nil
+	end
 	settle(self)
 	-- The closed issues are not in the list that the other scopes read. A list that is being read counts as what
 	-- it was asked for; without one, the list that is loaded may hold more than the scope shows.
@@ -1037,7 +1105,7 @@ function App:detail(width)
 	)
 end
 
--- Enter on a row: its detail gets the focus. A run of closed issues unfolds instead.
+-- Enter on a row: its detail gets the focus. A run of closed issues unfolds instead, and a heading folds or unfolds.
 function App:open_detail()
 	local state = self.state
 	local row = self:row()
@@ -1045,6 +1113,8 @@ function App:open_detail()
 		return
 	elseif row.kind == "run" then
 		return self:fold(false)
+	elseif row.kind == "section" then
+		return self:fold(not row.folded)
 	end
 	local id = row.issue and row.issue.id
 	if not id then
@@ -1077,6 +1147,9 @@ end
 function App:other_pane()
 	if self.state.focus == "detail" then
 		self:leave_detail()
+	elseif self:heading() then
+		-- A heading has no detail.
+		return
 	else
 		self:open_detail()
 	end
@@ -1117,9 +1190,47 @@ function App:link(delta)
 	self:redraw()
 end
 
+-- From the issue in the detail to another, with the way back.
+local function walk_to(self, id)
+	local cache, shown = self.cache, self.state.detail
+	shown.back[#shown.back + 1] = shown.id
+	shown.id, shown.scroll, cache.link = id, 0, nil
+	cache.gone[id] = nil
+	self:want_show(id, not cache.store.by_id[id])
+	self.block:emit("opened", { id = id })
+	self:redraw()
+end
+
+-- Whether the issue that the keys act on, or the one with that ID, waits on another.
+function App:waits(id)
+	local one = self:target(id)
+	return one ~= nil and #store.open_blockers(self.cache.store, one.id) > 0
+end
+
+-- To the first thing that the issue waits on. The store says what that is, so a search does not hide it.
+function App:to_blocker(id)
+	local state, cache = self.state, self.cache
+	local one = self:target(id)
+	local blocker = one and store.open_blockers(cache.store, one.id)[1]
+	if not blocker then
+		self:say("nothing to wait on")
+		return nil, "nothing to wait on"
+	end
+	-- From the list, or about another issue: the detail of the one that waits comes first, to go back to.
+	if state.focus ~= "detail" or state.detail.id ~= one.id then
+		state.focus = "detail"
+		if state.detail.id ~= one.id then
+			state.detail = { id = one.id, scroll = 0, back = {} }
+		end
+		cache.gone[one.id] = nil
+		self:want_show(one.id)
+	end
+	walk_to(self, blocker)
+end
+
 -- Enter in the detail: to the issue that the chosen link names. With no link chosen, the first one is.
 function App:follow()
-	local cache, shown = self.cache, self.state.detail
+	local cache = self.cache
 	local built = self:detail()
 	local link = built and cache.link and built.links[cache.link]
 	if not link then
@@ -1128,12 +1239,7 @@ function App:follow()
 		-- A web link: the terminal opens those.
 		return
 	end
-	shown.back[#shown.back + 1] = shown.id
-	shown.id, shown.scroll, cache.link = link.id, 0, nil
-	cache.gone[link.id] = nil
-	self:want_show(link.id, not cache.store.by_id[link.id])
-	self.block:emit("opened", { id = link.id })
-	self:redraw()
+	walk_to(self, link.id)
 end
 
 function App:back()
@@ -1351,6 +1457,38 @@ function App:copy_id(id)
 	if issue.valid_id(id) then
 		self.block:copy(id)
 		self:say("copied " .. id)
+	end
+end
+
+-- What an agent is told about an issue: its ID and fixed text, never its title or description, which anyone who
+-- can write to bd chose. %s is the ID.
+local CLAIM_BRIEF = "Work on beads issue %s. Run `bd show %s`, check it is still open and unassigned, "
+	.. "then `bd update %s --claim` before you start."
+local LOOK_BRIEF = "Look at beads issue %s (`bd show %s`) and say what it needs; don't claim it."
+
+-- The brief for an issue, or nil and why not. It asks to claim only what Focus has as ready to assign, so it is
+-- not made from a list that may be out of date. nil alone for what is not an ID.
+function App:brief(id)
+	local cache = self.cache
+	if not issue.valid_id(id) then
+		return nil
+	elseif cache.inflight.writes[id] then
+		return nil, "still writing " .. id
+	elseif cache.error then
+		return nil, "the list is stale; press r first"
+	end
+	local form = views.section_of(cache.store, id) == "#ready_to_assign" and CLAIM_BRIEF or LOOK_BRIEF
+	return (form:gsub("%%s", id))
+end
+
+function App:copy_brief(id)
+	local brief, why = self:brief(id)
+	if brief then
+		self.block:copy(brief)
+		self:say("copied a brief for " .. id)
+	elseif why then
+		self:say(why)
+		return nil, why
 	end
 end
 

@@ -54,6 +54,10 @@ local function load(settings, change, real_helper)
 		helper.sent[#helper.sent + 1] = req
 		return "h" .. #helper.sent
 	end
+	-- These tests are about Open, whatever a new viewer opens on.
+	if type(settings) == "table" and settings.scope == nil then
+		settings.scope = "open"
+	end
 	rex.settings = settings
 	rex.block_type = function(spec)
 		assert(not types[spec.name], spec.name .. " is registered twice")
@@ -329,14 +333,18 @@ function tests.test_settings_reach_the_app()
 	local app = block.cache.app
 	eq(app.settings.poll, false)
 	eq(app.settings.show_on_rest, false)
-	eq(block.state.scope, "ready")
+	eq(block.state.scope, "focus", "the old name of Focus")
 	eq(block.state.view, "list")
 	eq(block.state.project.name, "shed")
 	eq(helper.sent[1].cwd, "/s")
 	-- Settings that did not go through setup are checked here too: the defaults stand in for a bad one.
 	load({ scope = "mine", bd = "bin/bd" })
 	eq(helper.bd, "bd")
-	eq(open().state.scope, "open")
+	eq(open().state.scope, "focus")
+	-- The block option, under the old name too.
+	load({})
+	eq(open().state.scope, "open", "this file's harness")
+	eq(open(APP, { dir = "/work/demo", scope = "ready" }).state.scope, "focus")
 	-- No settings at all, as for `rex block new` on a config that never called setup with options.
 	load(nil)
 	eq(helper.bd, "bd")
@@ -628,6 +636,16 @@ function tests.test_methods_list()
 	eq(block.state.scope, "closed")
 	result, why = methods.scope.run(block, { name = "mine" })
 	eq(why, "unknown scope: mine")
+	eq(methods.scope.run(block, { name = "ready" }), true, "the old name of Focus")
+	eq(block.state.scope, "focus")
+	eq(methods.scope.run(block, { name = "open" }), true)
+	eq(methods.scope.run(block, { name = "focus" }), true)
+	eq(block.state.scope, "focus")
+	eq(type(methods.scope_focus.run), "function")
+	eq(methods.scope_ready, nil, "the method has the new name only")
+	result, why = block.cache.app:scope("ready")
+	eq(result, nil)
+	eq(why, "unknown scope: ready")
 	eq(methods.scope.run(block, { name = "open" }), true)
 	eq(block.state.scope, "open")
 	local before = #helper.sent

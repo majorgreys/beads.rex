@@ -48,12 +48,14 @@ local ACTIONS = {
 	"search",
 	"select",
 	"copy_id",
+	"copy_brief",
 	"write",
 	"open_overlay",
 	"overlay_key",
 	"close_overlay",
 	"close_block",
 	"refresh",
+	"to_blocker",
 }
 
 local function fake(state)
@@ -96,6 +98,12 @@ local function fake(state)
 	end
 	function app:narrow()
 		return self.state.narrow == true
+	end
+	function app:heading()
+		return self.state.heading
+	end
+	function app:waits()
+		return self.state.waits == true
 	end
 	function app:closed(issue)
 		return issue.status == "closed"
@@ -148,7 +156,7 @@ local function test_table_matches_spec()
 		sorted_keys(km, "list"),
 		spec("j k up down g G home end ctrl+d ctrl+u pageup pagedown enter tab h l left right Z t 1 2 3 4 C /")
 	)
-	eq(sorted_keys(km, "issue"), spec("a s p x n ctrl+n y ."))
+	eq(sorted_keys(km, "issue"), spec("a b s p x n ctrl+n y Y ."))
 	eq(sorted_keys(km, "detail"), spec("j k up down ctrl+d ctrl+u pageup pagedown tab shift+tab enter backspace"))
 	eq(sorted_keys(km, "overlay"), spec("up down enter tab esc"))
 end
@@ -172,7 +180,7 @@ local function test_list_and_detail_keys_call_the_app()
 		{ "right", "fold false" },
 		{ "Z", "fold_all" },
 		{ "t", "toggle_view" },
-		{ "1", "scope ready" },
+		{ "1", "scope focus" },
 		{ "2", "scope open" },
 		{ "3", "scope all" },
 		{ "4", "scope closed" },
@@ -184,9 +192,11 @@ local function test_list_and_detail_keys_call_the_app()
 		{ "x", "open_overlay prompt {id=demo-1,what=close}" },
 		{ "n", "open_overlay create {}" },
 		{ "y", "copy_id demo-1" },
+		{ "Y", "copy_brief demo-1" },
 		{ ".", "open_overlay picker {id=demo-1,what=actions}" },
 		{ "?", "open_overlay help {}" },
 		{ "r", "refresh" },
+		{ "b", "to_blocker demo-1" },
 		{ "q", "close_block" },
 	}
 	for _, case in ipairs(want) do
@@ -242,6 +252,16 @@ local function test_bound_reopen_asks_first()
 	eq(#app.calls, 0)
 end
 
+-- A heading has no issue, and folds all the same.
+local function test_fold_keys_on_a_heading()
+	local app = fake({ none = true, row = { kind = "section" } })
+	eq(press(app, "h", "h"), true)
+	eq(last(app), "fold true")
+	eq(press(app, "l", "l"), true)
+	eq(last(app), "fold false")
+	eq(app.said, nil)
+end
+
 local function test_method_only_commands_take_no_keys()
 	local km, errors = keymap.build({ select = "o", scope = { "S" } })
 	eq(#errors, 2)
@@ -262,6 +282,22 @@ local function test_rebind_and_errors()
 	app.keymap = km
 	press(app, "c", "c")
 	eq(last(app), "write claim {id=demo-1}")
+
+	-- The first scope's command under the name it had.
+	km, errors = keymap.build({ scope_ready = "9" })
+	eq(#errors, 0, errors[1])
+	eq(km:lookup("list", "9").name, "scope_focus")
+	eq(km:lookup("list", "1"), nil)
+	eq(km.named.scope_ready, nil)
+	km, errors = keymap.build({ scope_ready = "9", scope_focus = "8" })
+	eq(#errors, 0, errors[1])
+	eq(km:lookup("list", "8").name, "scope_focus", "its own name goes first")
+	eq(km:lookup("list", "9"), nil)
+	-- Even when it is false: the old name does not stand in for it.
+	km, errors = keymap.build({ scope_ready = "9", scope_focus = false })
+	eq(km:lookup("list", "9"), nil, "scope_ready is not taken")
+	eq(km:lookup("list", "1").name, "scope_focus", "the bad value leaves the default")
+	eq(errors[1], "keys.scope_focus: want a key or a list of keys")
 
 	km, errors = keymap.build({ nonesuch = "z", close = "a" })
 	eq(#errors, 2)
@@ -450,6 +486,29 @@ local function hint(app, context, name)
 			return one
 		end
 	end
+end
+
+local function test_blocker_hint_only_when_blocked()
+	local app = fake({ waits = true })
+	for _, context in ipairs({ "list", "detail" }) do
+		local one = hint(app, context, "blocker")
+		eq(one.key .. " " .. one.label, "b blocker", context)
+		eq(one.prio, 4, context)
+	end
+	app.state.narrow, app.state.focus = true, "detail"
+	eq(hint(app, "detail", "blocker").prio, 6)
+	app.state.waits = false
+	eq(hint(app, "detail", "blocker"), nil)
+	eq(hint(app, "list", "blocker"), nil)
+end
+
+local function test_hints_on_a_heading()
+	local app = fake({ wide = true, none = true, heading = { folded = false } })
+	eq(hint_names(app, "list"), "open search new help")
+	eq(hint(app, "list", "open").label, "fold")
+	app.state.heading.folded, app.state.narrow = true, true
+	eq(hint(app, "list", "open").label, "unfold")
+	eq(hint_names(app, "list"), "open search new help")
 end
 
 local function test_hints()
@@ -668,6 +727,10 @@ local function test_run_as_method()
 	eq(result, nil)
 	eq(why, "no such issue: demo-9")
 	eq(select(3, run("scope", { name = "mine" })), "unknown scope: mine")
+	eq(run("scope", { name = "focus" }), "scope focus")
+	eq(run("scope", { name = "ready" }), "scope focus", "the old name")
+	eq(run("scope_focus"), "scope focus")
+	eq(select(3, run("scope_ready")), "unknown command: scope_ready")
 	eq(select(3, run("nonesuch")), "unknown command: nonesuch")
 	eq(select(3, run("accept")), "not available here")
 	eq(select(3, run("back")), "not available here")
@@ -699,12 +762,15 @@ test_table_matches_spec()
 test_list_and_detail_keys_call_the_app()
 test_reopen_asks_first()
 test_bound_reopen_asks_first()
+test_fold_keys_on_a_heading()
 test_method_only_commands_take_no_keys()
 test_rebind_and_errors()
 test_letter_same_meaning_everywhere()
 test_repeat_guard()
 test_overlay_takes_every_key()
 test_esc_ladder()
+test_blocker_hint_only_when_blocked()
+test_hints_on_a_heading()
 test_hints()
 test_hidden_commands()
 test_shift_slash_is_help()

@@ -83,6 +83,8 @@ local function setup(opts)
 	function block.close() end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	settings.show_on_rest = false
 	t.app = App.of(block, {
 		settings = settings,
@@ -191,6 +193,13 @@ function T:toast()
 end
 
 local function golden(name, screen)
+	-- GOLDEN=write takes the screen as the golden one; design/frames gets a copy by hand.
+	if os.getenv("GOLDEN") == "write" then
+		local file = assert(io.open("tests/golden/" .. name .. ".txt", "w"))
+		file:write(screen .. "\n")
+		file:close()
+		return
+	end
 	local want = raw("tests/golden/" .. name .. ".txt"):gsub("\n$", "")
 	if screen ~= want then
 		local got, wanted = {}, {}
@@ -348,7 +357,10 @@ function tests.test_picker_hotkeys_and_now()
 
 	-- The actions menu: what applies to this issue, each under its own key. It has an assignee, so no claim.
 	t:press(".")
-	eq(hotkeys(app), "s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list")
+	eq(
+		hotkeys(app),
+		"b=Go to the blocker s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
+	)
 	t:press("y")
 	eq(app:overlay(), nil)
 	eq(t.block.copied, "demo-w0z")
@@ -358,11 +370,29 @@ function tests.test_picker_hotkeys_and_now()
 	eq(app:overlay().id, "demo-w0z")
 	t:press("esc")
 	eq(app:overlay(), nil)
+	-- An issue that waits on nothing has no way to its blocker.
 	assert(app:select("demo-d1"))
 	t:press(".")
-	eq(hotkeys(app), "a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list")
+	eq(
+		hotkeys(app),
+		"a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
+	)
 	t:press("a")
 	eq(t:argvs(), "update demo-d1 --claim --json")
+end
+
+function tests.test_actions_menu_shows_in_tree_from_focus()
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load("demo-w0z")
+	t:press(".")
+	has(hotkeys(app), " t=show in tree")
+	t:press("t")
+	eq(app:overlay(), nil)
+	eq(app.state.scope .. " " .. app.state.view, "open tree")
+	eq(app.state.cursor, "demo-w0z")
+	-- Outside Focus it is named by what it switches to.
+	t:press(".")
+	has(hotkeys(app), " t=show as list")
 end
 
 function tests.test_picker_closed_continues()
@@ -384,7 +414,7 @@ function tests.test_picker_screens()
 	t:press("s")
 	local grid, screen = t:screen(104, 24)
 	-- Twelve statuses fit neither under the row nor above it: the box shows fewer, and the row stays in sight.
-	has(line(screen, 11), "○ demo-w0z ! Choose the door")
+	has(line(screen, 11), "○ demo-w0z  ! Choose the door")
 	has(line(screen, 12), "┌ Status · demo-w0z ")
 	golden("overlays/picker_status", screen)
 	eq(styles(grid, 2, 12), "fg:4", "the box has the accent")
@@ -409,6 +439,8 @@ function tests.test_picker_screens()
 	t:press("esc")
 	t:press(".")
 	local _, narrow = t:screen(40, 22)
+	hasnt(narrow, "Go to the blocker")
+	has(narrow, "Copy a brief for an agent ")
 	golden("overlays/picker_actions_narrow", narrow)
 end
 
@@ -785,7 +817,7 @@ function tests.test_picker_leaves_its_row_in_sight()
 	-- Twelve statuses, the last row of the list selected, 24 lines.
 	t:press("s")
 	local _, screen = t:screen(104, 24)
-	has(line(screen, 16), "○ demo-c2  Loop two")
+	has(line(screen, 16), "○ demo-c2   Loop two")
 	has(line(screen, 3), "┌ Status · demo-c2 ")
 	has(line(screen, 15), "└")
 	t:press("esc")
@@ -798,12 +830,19 @@ function tests.test_picker_leaves_its_row_in_sight()
 	has(line(screen, 6), "▸ o  ○ open")
 	has(line(screen, 7), "↑↓ 1 of 12")
 	t:press("esc")
+	assert(app:select("demo-p1"))
+	t:press("s")
+	_, screen = t:screen(40, 8)
+	has(line(screen, 5), "● p1  Paint the fence")
+	has(line(screen, 2), "┌ Status · demo-p1 ")
+	has(line(screen, 4), "└")
+	t:press("esc")
+	-- What demo-e1.3 waits on takes the list's last line, and the row moves up: the box goes under it.
 	assert(app:select("demo-e1.3"))
 	t:press("s")
 	_, screen = t:screen(40, 8)
-	has(line(screen, 5), "○ .3 ! Frame the walls")
-	has(line(screen, 2), "┌ Status · demo-e1.3 ")
-	has(line(screen, 4), "└")
+	has(line(screen, 4), "○ .3 ! Frame the walls")
+	has(line(screen, 5), "┌ Status · demo-e1.3 ")
 	-- Under 8 lines there is nowhere else: the box may be over the row.
 	t:screen(40, 7)
 end
@@ -831,12 +870,14 @@ end
 function tests.test_picker_with_nothing_to_choose()
 	local none = {}
 	for _, name in ipairs({
+		"blocker",
 		"claim",
 		"set_status",
 		"set_priority",
 		"close",
 		"new",
 		"copy_id",
+		"copy_brief",
 		"toggle_view",
 		"toggle_layout",
 	}) do
