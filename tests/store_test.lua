@@ -287,6 +287,31 @@ local function test_statuses_and_types()
 	eq(store.category(s, "review"), "open", "replaced")
 end
 
+local function test_open_blockers()
+	local s = loaded()
+	eq(ids(store.open_blockers(s, "demo-e1.3")), "demo-e1.2", "bd's word and the edge, once")
+	eq(ids(store.open_blockers(s, "demo-d1")), "", "the snapshot does not hold demo-x9")
+	eq(ids(store.open_blockers(s, "demo-gone")), "", "an unknown issue")
+	eq(ids(store.open_blockers(loaded("list_all"), "demo-d1")), "", "demo-x9 is closed")
+	s = store.new()
+	store.load_list(s, {
+		{ id = "x" },
+		{ id = "y" },
+		{
+			id = "z",
+			dependencies = {
+				{ depends_on_id = "y", type = "blocks" },
+				{ depends_on_id = "x", type = "blocks" },
+				{ depends_on_id = "y", type = "related" },
+			},
+		},
+	})
+	store.set_blocked(s, { { id = "z", blocked_by = { "x" } } })
+	eq(ids(store.open_blockers(s, "z")), "x y", "bd's blocked set first, then the edges")
+	store.set_blocked(s, { { id = "z", blocked_by = { "far" } } })
+	eq(ids(store.open_blockers(s, "z")), "far y x", "bd may name an issue the snapshot does not hold")
+end
+
 test_load_order()
 test_children_and_dependents()
 test_relations()
@@ -303,5 +328,6 @@ test_counts()
 test_ready_and_blocked()
 test_category_custom_status()
 test_statuses_and_types()
+test_open_blockers()
 
 print("store ok")
