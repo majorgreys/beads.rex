@@ -8,7 +8,7 @@
 --   rex.bind("alt+shift+cmd+b", "beads", { type = "pane" })
 --
 -- The action opens the project of the folder that the focused terminal is in. Pressed again, it gives an open
--- viewer the focus, and closes a popup that has it. A tab holds one popup and one pane at most. settings.lua has
+-- viewer the focus, and minimizes a popup that has it. A tab holds one popup and one pane at most. settings.lua has
 -- every option. An option that cannot be used is named in Rex's log, and its default stands.
 --
 -- This file runs in the config. The viewer itself, block.lua, runs in a plugin process of its own.
@@ -123,7 +123,7 @@ function OPEN.popup(ctx, flavor, options)
 	local window = open_window()
 	local block, layer = find(window, flavor, "floating")
 	if block and block == window.focused_block_id then
-		call("close_layer", { layer_id = layer })
+		call("set_layer_state", { layer_id = layer, state = "minimized" })
 	elseif block then
 		call("set_layer_state", { layer_id = layer, state = "normal", focus = true })
 	else

@@ -332,17 +332,20 @@ function tests.test_action_focus_or_close()
 	eq(args.focus, true)
 	eq(args.state, "normal")
 
-	-- Open with the focus: it closes.
+	-- Open with the focus: it is minimized.
 	w.tab.focused_block_id = "tasks"
 	method, args = run()
-	eq(method, "close_layer")
+	eq(method, "set_layer_state")
 	eq(args.layer_id, "popup")
+	eq(args.state, "minimized")
 
 	-- A demo popup is not the viewer's.
 	w.tab = { window_id = "w2", focused_block_id = "tasks", layers = { tiled("a"), floating(DEMO) } }
 	eq((run()), "new_layer")
 	method, args = run({ demo = true })
-	eq(method, "close_layer")
+	eq(method, "set_layer_state")
+	eq(args.layer_id, "popup")
+	eq(args.state, "minimized")
 	w.tab.layers[2] = nil
 	method, args = run({ demo = true })
 	eq(args.layout.flavor, DEMO)

@@ -110,7 +110,7 @@ rex.bind("alt+shift+cmd+b", "beads", { type = "pane" })  -- a pane beside the on
 ## Opening it
 
 The action `beads` opens the project of the folder that the focused terminal is in. Pressed again, it gives an
-open viewer the focus, and closes a popup that has it. A tab holds one popup and one pane at most. The action is in
+open viewer the focus, and minimizes a popup that has it. A tab holds one popup and one pane at most. The action is in
 the command palette as Beads.
 
 A block can also be opened without the action, on any folder inside a project:
