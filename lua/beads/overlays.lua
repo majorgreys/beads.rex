@@ -113,6 +113,9 @@ local function action_items(app, one)
 	if toggle.keys[1] then
 		-- Named by what it switches to.
 		local label = app.state.view == "tree" and "show as list" or "show as tree"
+		if app.state.scope == "focus" then
+			label = "show in tree"
+		end
 		items[#items + 1] = { key = toggle.keys[1], label = label, value = toggle.name }
 	end
 	local layout = app.keymap:command("toggle_layout")

@@ -15,6 +15,6 @@
  ▾ ○ demo-c1     Loop one                                            P4
  ▾ └ ○ demo-c2   Loop two                                            P4
 
-
+ demo-e1.3  waits on demo-e1.2
 ────────────────────────────────────────────────────────────────────────
  ↩ create · esc cancel · tab next field                    fresh · 14 s

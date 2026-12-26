@@ -105,7 +105,12 @@ local function press_list(app, x, y)
 		app:open_detail()
 	end
 	if first then
-		hold(app, rows.find(app.cache.rows, first.key))
+		local top = rows.find(app.cache.rows, first.key)
+		-- The peek line takes the list's last row: a press there holds the list one row further on.
+		if top and hits.peeks and y == hits.panes.list.y2 and row.issue and app:waits(row.issue.id) then
+			top = top + 1
+		end
+		hold(app, top)
 	end
 end
 

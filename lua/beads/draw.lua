@@ -9,6 +9,7 @@
 --   hits.panes = { list = { x1, x2, y1, y2 }, detail = … } for the panes that are drawn
 --   hits.fold = { x1, x2 }, the columns of the fold marks, in a list that has them
 --   hits.foot = the line of the footer
+--   hits.peeks = the list is all there is, so the peek line may take its last row
 --   hits.overlay = overlays.lua's, while a picker or the form for a new issue is drawn
 
 local markdown = require("beads.markdown")
@@ -346,6 +347,18 @@ local function draw_list(view, frame, x0, y0)
 	end
 end
 
+-- What the selected issue waits on, for a block that has no detail to say it in.
+local function peek_line(view)
+	local row = view.app:row()
+	local id = row and row.issue and row.issue.id
+	local blockers = id and store.open_blockers(view.cache.store, id) or {}
+	if #blockers == 0 then
+		return nil
+	end
+	local more = #blockers > 1 and " +" .. #blockers - 1 or ""
+	return " " .. id .. "  waits on " .. blockers[1] .. more
+end
+
 -- The detail
 
 -- An issue outside the list that bd would not show: its ID and what bd said.
@@ -588,7 +601,16 @@ function M.draw(app, frame)
 		elseif view.mode == "detail" then
 			draw_detail(view, body, 0, 2)
 		else
-			draw_list(view, body, 0, 2)
+			-- A press on the list's last row may bring this line over it: mouse.lua has to know.
+			hits.peeks = body.height > 1
+			local peek = hits.peeks and peek_line(view)
+			local list = body
+			if peek then
+				local last
+				list, last = body:cut_bottom(1)
+				last:print(1, 1, span(text.fit(peek, last.width), "dim"))
+			end
+			draw_list(view, list, 0, 2)
 		end
 	end
 	draw_footer(view, foot)

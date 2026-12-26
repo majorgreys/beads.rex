@@ -380,6 +380,20 @@ function tests.test_picker_hotkeys_and_now()
 	eq(t:argvs(), "update demo-d1 --claim --json")
 end
 
+function tests.test_actions_menu_shows_in_tree_from_focus()
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load("demo-w0z")
+	t:press(".")
+	has(hotkeys(app), " t=show in tree")
+	t:press("t")
+	eq(app:overlay(), nil)
+	eq(app.state.scope .. " " .. app.state.view, "open tree")
+	eq(app.state.cursor, "demo-w0z")
+	-- Outside Focus it is named by what it switches to.
+	t:press(".")
+	has(hotkeys(app), " t=show as list")
+end
+
 function tests.test_picker_closed_continues()
 	local t = setup()
 	local app = t:load("demo-w0z")
@@ -813,12 +827,19 @@ function tests.test_picker_leaves_its_row_in_sight()
 	has(line(screen, 6), "▸ o  ○ open")
 	has(line(screen, 7), "↑↓ 1 of 12")
 	t:press("esc")
+	assert(app:select("demo-p1"))
+	t:press("s")
+	_, screen = t:screen(40, 8)
+	has(line(screen, 5), "● p1  Paint the fence")
+	has(line(screen, 2), "┌ Status · demo-p1 ")
+	has(line(screen, 4), "└")
+	t:press("esc")
+	-- What demo-e1.3 waits on takes the list's last line, and the row moves up: the box goes under it.
 	assert(app:select("demo-e1.3"))
 	t:press("s")
 	_, screen = t:screen(40, 8)
-	has(line(screen, 5), "○ .3 ! Frame the walls")
-	has(line(screen, 2), "┌ Status · demo-e1.3 ")
-	has(line(screen, 4), "└")
+	has(line(screen, 4), "○ .3 ! Frame the walls")
+	has(line(screen, 5), "┌ Status · demo-e1.3 ")
 	-- Under 8 lines there is nowhere else: the box may be over the row.
 	t:screen(40, 7)
 end

@@ -915,7 +915,29 @@ function App:fold_all()
 	settle(self)
 end
 
+-- The Open tree with the cursor on an issue, its ancestors unfolded; with no ID, on the first row.
+function App:show_in_tree(id)
+	local state = self.state
+	if id then
+		for _, parent in ipairs(store.ancestors(self.cache.store, id)) do
+			state.folds[parent] = false
+		end
+	else
+		state.cursor = nil
+	end
+	state.view = "tree"
+	self:scope("open")
+	if id then
+		self:select(id)
+	end
+end
+
 function App:toggle_view()
+	-- Focus has no tree of its own: it shows the selected issue in Open's.
+	if self.state.scope == "focus" then
+		local row = self:row()
+		return self:show_in_tree(row and row.issue and row.issue.id)
+	end
 	self.state.view = self.state.view == "tree" and "list" or "tree"
 	self:rebuild(true)
 	settle(self)

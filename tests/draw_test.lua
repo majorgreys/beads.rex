@@ -310,6 +310,77 @@ local function test_footer_on_a_folded_heading()
 	eq(footer, " ↩ unfold · / search · n new · ? help" .. string.rep(" ", 31) .. "fresh · 4 s")
 end
 
+local function focused_on(id, replies)
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load(replies)
+	assert(app:select(id))
+	return t, app
+end
+
+-- Where there is no detail, the last line of the body says what the selected issue waits on.
+local function test_peek_line()
+	for _, size in ipairs({ { 50, 20 }, { 80, 20 } }) do
+		local t, app = focused_on("demo-r2")
+		local _, screen = t:screen(size[1], size[2])
+		local height = app.cache.list_height
+		eq(height, size[2] - 4)
+		hasnt(screen, "waits on")
+		assert(app:select("demo-e1.3"))
+		local grid
+		grid, screen = t:screen(size[1], size[2])
+		eq(line(screen, size[2] - 2), " demo-e1.3  waits on demo-e1.2")
+		eq(styles(grid, 2, size[2] - 2), "dim")
+		eq(app.cache.list_height, height - 1)
+		has(screen, "▌○ ")
+	end
+	local t = focused_on("demo-e1.3")
+	local _, screen = t:screen(130, 30)
+	hasnt(screen, "demo-e1.3  waits on")
+end
+
+-- The line takes the last row of the list, so a list that ends on the selected row moves up.
+local function test_peek_line_keeps_the_row_on_screen()
+	local t, app = focused_on("demo-r2")
+	t:screen(50, 12)
+	assert(app:select("demo-e1.3"))
+	local _, screen = t:screen(50, 12)
+	eq(line(screen, 10), " demo-e1.3  waits on demo-e1.2")
+	has(screen, "▌○ ")
+	-- A press on the last row holds the list, which must not leave the row under the line.
+	t, app = focused_on("demo-r2")
+	app.state.list_top = "#in_progress"
+	app:select("#in_progress")
+	t:screen(50, 14)
+	local y
+	for at, key in pairs(app.cache.hits.list) do
+		if key == "demo-w0z" then
+			y = at
+		end
+	end
+	eq(y, app.cache.hits.panes.list.y2, "the row to press is the last one")
+	app:mouse({ kind = "press", button = "left", x = 10, y = y })
+	eq(app.state.cursor, "demo-w0z")
+	_, screen = t:screen(50, 14)
+	eq(line(screen, 12), " demo-w0z  waits on demo-e1.2")
+	has(screen, "▌○ ")
+end
+
+local function test_peek_line_fork()
+	local blocked = assert(rex.json.decode(fixture("blocked")))
+	for _, row in ipairs(blocked) do
+		if row.id == "demo-e1.3" then
+			row.blocked_by = { "demo-e1.2", "demo-d1" }
+		end
+	end
+	local t = focused_on("demo-e1.3", { blocked = rex.json.encode(blocked) })
+	local _, screen = t:screen(50, 20)
+	eq(line(screen, 18), " demo-e1.3  waits on demo-e1.2 +1")
+	-- Cut where it does not fit.
+	_, screen = t:screen(24, 20)
+	eq(line(screen, 18), " demo-e1.3  waits on de…")
+end
+
 local OLD = '{"data":{"version":"1.3.0"},"schema_version":1}'
 
 -- demo-h1 asks for somebody, so that every section is there.
@@ -849,7 +920,8 @@ local function test_tells_the_app_its_sizes()
 	eq(app:wide(), true)
 	t:screen(40, 22)
 	eq(app:narrow(), true)
-	eq(cache.list_height, 18)
+	-- One of the lines goes to what demo-w0z waits on.
+	eq(cache.list_height, 17)
 	-- No smaller than nothing.
 	t:screen(3, 2)
 	t:screen(1, 1)
@@ -1204,6 +1276,9 @@ test_header_counts_in_focus()
 test_blocker_hint_in_the_footer()
 test_footer_on_an_unfolded_heading()
 test_footer_on_a_folded_heading()
+test_peek_line()
+test_peek_line_keeps_the_row_on_screen()
+test_peek_line_fork()
 test_error_screens()
 test_no_project()
 test_first_frame()

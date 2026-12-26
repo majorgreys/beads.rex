@@ -1742,6 +1742,47 @@ function tests.test_b_reaches_filtered_blocker()
 	eq(app.state.detail.id, "demo-e1.2")
 end
 
+function tests.test_t_from_focus_opens_tree_at_issue()
+	local _, app = focused()
+	-- Folded in the tree, the parent would hide it.
+	app.state.folds["demo-e1"] = true
+	assert(app:select("demo-e1.3"))
+	press(app, "t")
+	eq(app.state.scope, "open")
+	eq(app.state.view, "tree")
+	eq(app.state.folds["demo-e1"], false, "the ancestors are unfolded")
+	eq(app.state.cursor, "demo-e1.3")
+	eq(app.state.detail.id, "demo-e1.3")
+	assert(rows.find(app.cache.rows, "demo-e1.3"), "it has a row")
+	-- Outside Focus it is the tree or the list, as it was.
+	press(app, "t")
+	eq(app.state.view .. " " .. app.state.scope, "list open")
+	press(app, "t")
+	eq(app.state.view .. " " .. app.state.scope, "tree open")
+	eq(app.state.cursor, "demo-e1.3")
+end
+
+function tests.test_t_from_focus_on_a_heading()
+	local _, app = focused()
+	-- Whatever Open showed last.
+	app.state.view = "list"
+	press(app, "g")
+	eq(app.state.cursor, "#in_progress")
+	press(app, "t")
+	eq(app.state.scope .. " " .. app.state.view, "open tree")
+	eq(app.state.cursor, app.cache.rows[1].key)
+	eq(app.state.detail.id, app.cache.rows[1].key)
+	eq(app.state.list_top, app.cache.rows[1].key)
+end
+
+function tests.test_t_from_focus_with_nothing_selected()
+	local _, app = focused()
+	app.state.cursor = false
+	press(app, "t")
+	eq(app.state.scope .. " " .. app.state.view, "open tree")
+	eq(app.state.cursor, app.cache.rows[1].key)
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name
