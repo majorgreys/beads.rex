@@ -182,7 +182,7 @@ local COMMANDS = {
 		once = true,
 	},
 	{ "other_pane", "Other pane", { "tab" }, "list", call("other_pane") },
-	{ "fold", "Fold, or go to the parent", { "h", "left" }, "list", call("fold", true) },
+	{ "fold", "Fold, or go to the parent or heading", { "h", "left" }, "list", call("fold", true) },
 	{ "unfold", "Unfold, or go to the first child", { "l", "right" }, "list", call("fold", false) },
 	{ "fold_all", "Fold or unfold all", { "Z" }, "list", call("fold_all") },
 	{ "toggle_view", "Tree or list", { "t" }, "list", call("toggle_view") },

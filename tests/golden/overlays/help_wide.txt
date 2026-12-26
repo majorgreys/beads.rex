@@ -9,7 +9,7 @@
                                                     ctrl+u PgUp  Page up
  Selected issue                                     ↩            Open the detail
  b            Go to the blocker                     tab          Other pane
- a            Claim                                 h ←          Fold, or go to the parent
+ a            Claim                                 h ←          Fold, or go to the parent or heading
  s            Set the status                        l →          Unfold, or go to the first child
  p            Set the priority                      Z            Fold or unfold all
  X            Close, or reopen                      t            Tree or list
