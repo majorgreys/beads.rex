@@ -5,36 +5,52 @@ as a popup or a pane. It shows the issues of the project you are working in as a
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
 ```
- beads  lighthouse     Ready ▏Open▕ All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   tree
+ beads  lighthouse    ▏Focus▕ Open  All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   list
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
-▌▾ ● light-k3  Relight the lamp      epic        P1 │ ● open · epic · P1                       light-k3
-   ├ ◐ .2      Order the replaceme…              P1 │ Relight the lamp
-   ├ ○ .3    ! Fit the lens                      P1 │ updated 10 d ago
-   └ ○ .4    ! Test the beam at ni…              P2 │ labels: lamp
- ▾ ● light-t7  Make the tower safe…  epic        P2 │
-   ├ ● .1      Handrail is loose o…  bug         P0 │ Subtasks 0/3
-   └ ● .2      Repaint the gallery…              P3 │  ◐ light-k3.2  Order the replacement lens
-   ● light-z1  Sign off the harbou…  inspection  P2 │  ○ light-k3.3  Fit the lens
-   ● light-b2  Fog signal sounds t…  bug         P2 │  ○ light-k3.4  Test the beam at night
-   ● light-d4  Write the keeper's …              P3 │
-   ○ light-q5  Visitor log at the …  feature     P2 │
-   ◌ light-m9  Clear the gutters o…  chore       P4 │
+ Needs you · 1                                      │ ○ open · task · P2                     light-k3.4
+ ○ light-q5     Visitor log at …  jo             P2 │ Test the beam at night
+ In progress · 1                                    │ updated 9 d ago
+ ◐ light-k3.2   Order the repla…  mara           P1 │
+ Ready to assign · 4                                │ Waiting on
+ ● light-t7.1   Handrail is loo…  bug            P0 │  ○ light-k3.3  Fit the lens
+ ● light-z1     Sign off the ha…  inspection     P2 │    ◐ light-k3.2  Order the replacement lens  mara
+ ● light-d4     Write the keepe…                 P3 │
+ ● light-t7.2   Repaint the gal…                 P3 │ Description
+ Blocked · 2                                        │ From the harbour wall and from the boat, 5 miles
+ ○ light-k3.3 ! Fit the lens      ← light-k3.2   P1 │ out.
+▌○ light-k3.4 ! Test the beam a…  ← light-k3.3   P2 │
+ Other open · 4                                     │ Part of
+ ● light-k3     Relight the lamp  epic · 3 open  P1 │  ● light-k3  Relight the lamp
+ ● light-b2     Fog signal soun…  jo             P2 │
+ ● light-t7     Make the tower …  epic · 2 open  P2 │
+ ◌ light-m9     Clear the gutte…  chore          P4 │
 ────────────────────────────────────────────────────┴───────────────────────────────────────────────────
- ↩ detail · / search · a claim · s status · p priority · x close · n new · ? help           fresh · 1 s
+ ↩ detail · / search · b blocker · a claim · s status · p priority · x close · ? help       fresh · 1 s
 ```
 
 Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time:
 
 ```
- light · Open ▾                 7 ready
+ light · Focus ▾                7 ready
 ────────────────────────────────────────
-▌▾ ● k3  Relight the lamp            P1
-   ├ ◐ .2  Order the replacement l…  P1
-   ├ ○ .3 ! Fit the lens             P1
-   └ ○ .4 ! Test the beam at night   P2
- ▾ ● t7  Make the tower safe for v…  P2
-   ├ ● .1  Handrail is loose on th…  P0
-   └ ● .2  Repaint the gallery rail  P3
+ Needs you · 1
+ ○ q5  Visitor log at the door       P2
+ In progress · 1
+ ◐ k3.2  Order the replacement lens  P1
+ Ready to assign · 4
+ ● t7.1  Handrail is loose on the …  P0
+ ● z1  Sign off the harbour inspec…  P2
+ ● d4  Write the keeper's handbook   P3
+ ● t7.2  Repaint the gallery rail    P3
+ Blocked · 2
+ ○ k3.3 ! Fit the lens               P1
+▌○ k3.4 ! Test the beam at night     P2
+ Other open · 4
+ ● k3  Relight the lamp              P1
+ ● b2  Fog signal sounds twice       P2
+ ● t7  Make the tower safe for vis…  P2
+ ◌ m9  Clear the gutters of the ke…  P4
+ light-k3.4  waits on light-k3.3
 ────────────────────────────────────────
  ↩ open · / find · . actions · ? help
 ```

@@ -1010,3 +1010,24 @@ it instead. Checked on the container with `rex do`: after `set_layer_state{state
 window's `focused_block_id` moves to the tab's terminal, and the layer stays in `view{}` with `state = "minimized"`
 (a normal layer has no `state` field). So the next press of the action finds the popup without the focus and
 restores it.
+
+## Focus on the server (0.1.0)
+
+Checked on 26 Dec 2026 (UTC) on the container's Rex Server 1.1.0-preview.4 with the `focus` branch at `014add9`,
+the demo block driven with `rex block send-key` and read with `rex capture` (no app attached):
+
+| Check | Result |
+|---|---|
+| Focus at 64×30, 104×30, 130×30 | All five sections, the reason column and, from 104, the detail beside the list |
+| The header while the scope changes (`2`, `3`, `4`, `1`) | The scope names stay in the same columns; only the bars move |
+| Headings | `h` on an issue goes to its heading, `h` folds it (` ▸`), `l` unfolds, Enter toggles |
+| `b`, Esc, Esc in a popup | Searched `k3.4`, Enter, `b`: the detail shows `light-k3.3`, which the search hides; Esc: back to `light-k3.4`; Esc: out of the detail |
+| The action on an open popup | Pressed: the layer is `minimized` and the tab's pane has the focus; pressed again: the same block, normal, with the focus. Six presses alternate |
+| 500 issues | The draw test's 500-issue Focus draw, run in GopherLua (`rex do`, the CLI's Lua): best of five at 130×30, 5.3 ms. No `views.build` during the draw |
+| README screens | Both captured from the demo pane here, `light-k3.4` selected, empty rows left out |
+
+Found: `Z` with the cursor on an issue (`light-t7.1`, under Ready to assign) folds every section and leaves the
+cursor on the Other open heading, not on the issue's own.
+
+Not checked here, because it needs an app: the colours of both themes, taps on the iPhone, `Y` reaching the clipboard
+(`self:copy` itself reached the Mac's clipboard in the probe above).
