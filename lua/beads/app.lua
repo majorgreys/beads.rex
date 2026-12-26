@@ -874,6 +874,11 @@ function App:fold(folded)
 			self:rebuild(true)
 			return settle(self)
 		end
+	elseif row.kind == "section" and state.query ~= "" then
+		-- A search shows every section, so a fold would not be seen until it is cleared.
+		local why = "a search shows every section"
+		self:say(why)
+		return nil, why
 	elseif row.folded ~= nil and row.folded ~= folded then
 		state.folds[row.key] = folded
 		self:rebuild(true)
@@ -899,6 +904,11 @@ function App:fold_all()
 	if state.scope == "focus" then
 		for _, key in ipairs(views.SECTIONS) do
 			state.folds[key] = open
+		end
+		-- Folding takes the issue's row away: the cursor goes to its own heading, not the row in its place.
+		local at = index_of(self, state.cursor)
+		if open and at and cache.rows[at].issue then
+			state.cursor = heading_of(cache.rows, at)
 		end
 	else
 		for key in pairs(state.folds) do
@@ -1137,6 +1147,9 @@ end
 function App:other_pane()
 	if self.state.focus == "detail" then
 		self:leave_detail()
+	elseif self:heading() then
+		-- A heading has no detail.
+		return
 	else
 		self:open_detail()
 	end

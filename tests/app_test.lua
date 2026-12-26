@@ -1636,6 +1636,46 @@ function tests.test_fold_all_in_focus()
 	eq(folds_of(app), "true true true true true")
 end
 
+function tests.test_fold_all_from_an_issue_stays_on_its_heading()
+	local _, app = focused()
+	app:select("demo-e1.4")
+	press(app, "Z")
+	eq(folds_of(app), "true true true true true")
+	eq(app.state.cursor, "#ready_to_assign", "its own heading, not the next one")
+	-- Unfolding leaves the cursor where it is.
+	press(app, "Z")
+	eq(app.state.cursor, "#ready_to_assign")
+end
+
+function tests.test_no_fold_during_a_search()
+	local t, app = focused()
+	app:search("demo")
+	app:select("#ready_to_assign")
+	eq(app.state.cursor, "#ready_to_assign")
+	for _, key in ipairs({ "h", "enter" }) do
+		app.cache.toast = nil
+		press(app, key)
+		eq(app.state.folds["#ready_to_assign"], nil, key .. " records no fold")
+		eq(t:toast(), "a search shows every section", key)
+	end
+	eq(select(2, app:fold(true)), "a search shows every section", "the method says why")
+	app:clear_search()
+	app:select("#ready_to_assign")
+	press(app, "h")
+	eq(app.state.folds["#ready_to_assign"], true, "with the search gone it folds")
+end
+
+function tests.test_tab_on_a_heading_does_nothing()
+	local t, app = focused()
+	press(app, "g")
+	eq(app.state.cursor, "#in_progress")
+	press(app, "tab")
+	eq(app.state.folds["#in_progress"], nil, "not folded")
+	eq(app.state.focus, "list")
+	eq(app.state.cursor, "#in_progress")
+	eq(table.concat(t.block.events, " "):find("opened", 1, true), nil, "no detail opens")
+end
+
 function tests.test_fold_all_elsewhere_keeps_section_folds()
 	local _, app = focused()
 	app:select("#blocked")
