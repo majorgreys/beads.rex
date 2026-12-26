@@ -15,17 +15,18 @@
  X            Close, or reopen                      t            Tree or list
  n ctrl+n     New issue                             1            Focus
  y            Copy the ID                           2            Open
- .            Actions                               3            All
-                                                    4            Closed
- Detail                                             C            Show or hide closed
- j ↓          Scroll down                           /            Search
- k ↑          Scroll up
- ctrl+d PgDn  Scroll a page down                    Overlay
- ctrl+u PgUp  Scroll a page up                      ↑            Choose the one above
- ↩            Follow the link                       ↓            Choose the one below
- tab          Next link                             ↩            Accept
- shift+tab    Previous link                         esc          Cancel
- ⌫            Back                                  tab          Next field
+ Y            Copy a brief for an agent             3            All
+ .            Actions                               4            Closed
+                                                    C            Show or hide closed
+ Detail                                             /            Search
+ j ↓          Scroll down
+ k ↑          Scroll up                             Overlay
+ ctrl+d PgDn  Scroll a page down                    ↑            Choose the one above
+ ctrl+u PgUp  Scroll a page up                      ↓            Choose the one below
+ ↩            Follow the link                       ↩            Accept
+ tab          Next link                             esc          Cancel
+ shift+tab    Previous link                         tab          Next field
+ ⌫            Back
 
  Legend
  ● ready   ○ waiting   ◐ in progress   ◌ deferred   ✓ closed   ! blocked, or waits on an open issue
@@ -33,7 +34,6 @@
  P0   P1   P2   P3   P4   priority, the most urgent first
 
  beads.rex 0.1.0   Rex (version not known)   bd 1.4.1
-
 
 
 

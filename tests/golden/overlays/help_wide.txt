@@ -15,10 +15,10 @@
  X            Close, or reopen                      t            Tree or list
  n ctrl+n     New issue                             1            Focus
  y            Copy the ID                           2            Open
- .            Actions                               3            All
-                                                    4            Closed
- Detail                                             C            Show or hide closed
- j ↓          Scroll down                           /            Search
- k ↑          Scroll up
- ctrl+d PgDn  Scroll a page down                    Overlay
- ctrl+u PgUp  Scroll a page up                      ↑            Choose the one above
+ Y            Copy a brief for an agent             3            All
+ .            Actions                               4            Closed
+                                                    C            Show or hide closed
+ Detail                                             /            Search
+ j ↓          Scroll down
+ k ↑          Scroll up                             Overlay
+ ctrl+d PgDn  Scroll a page down                    ↑            Choose the one above

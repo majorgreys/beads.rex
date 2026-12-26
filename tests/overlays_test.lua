@@ -359,7 +359,7 @@ function tests.test_picker_hotkeys_and_now()
 	t:press(".")
 	eq(
 		hotkeys(app),
-		"b=Go to the blocker s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list"
+		"b=Go to the blocker s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
 	)
 	t:press("y")
 	eq(app:overlay(), nil)
@@ -374,7 +374,7 @@ function tests.test_picker_hotkeys_and_now()
 	t:press(".")
 	eq(
 		hotkeys(app),
-		"b=Go to the blocker a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID t=show as list"
+		"b=Go to the blocker a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
 	)
 	t:press("a")
 	eq(t:argvs(), "update demo-d1 --claim --json")
@@ -874,6 +874,7 @@ function tests.test_picker_with_nothing_to_choose()
 		"close",
 		"new",
 		"copy_id",
+		"copy_brief",
 		"toggle_view",
 		"toggle_layout",
 	}) do

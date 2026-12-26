@@ -1447,6 +1447,38 @@ function App:copy_id(id)
 	end
 end
 
+-- What an agent is told about an issue: its ID and fixed text, never its title or description, which anyone who
+-- can write to bd chose. %s is the ID.
+local CLAIM_BRIEF = "Work on beads issue %s. Run `bd show %s`, check it is still open and unassigned, "
+	.. "then `bd update %s --claim` before you start."
+local LOOK_BRIEF = "Look at beads issue %s (`bd show %s`) and say what it needs; don't claim it."
+
+-- The brief for an issue, or nil and why not. It asks to claim only what Focus has as ready to assign, so it is
+-- not made from a list that may be out of date. nil alone for what is not an ID.
+function App:brief(id)
+	local cache = self.cache
+	if not issue.valid_id(id) then
+		return nil
+	elseif cache.inflight.writes[id] then
+		return nil, "still writing " .. id
+	elseif cache.error then
+		return nil, "the list is stale; press r first"
+	end
+	local form = views.section_of(cache.store, id) == "#ready_to_assign" and CLAIM_BRIEF or LOOK_BRIEF
+	return (form:gsub("%%s", id))
+end
+
+function App:copy_brief(id)
+	local brief, why = self:brief(id)
+	if brief then
+		self.block:copy(brief)
+		self:say("copied a brief for " .. id)
+	elseif why then
+		self:say(why)
+		return nil, why
+	end
+end
+
 function App:close_block()
 	self.block:close()
 end

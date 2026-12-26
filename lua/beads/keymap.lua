@@ -336,6 +336,17 @@ local COMMANDS = {
 		valid = has_issue,
 	},
 	{
+		"copy_brief",
+		"Copy a brief for an agent",
+		{ "Y" },
+		"issue",
+		function(app, args)
+			return app:copy_brief(id_of(app, args))
+		end,
+		args = ID,
+		valid = has_issue,
+	},
+	{
 		"actions",
 		"Actions",
 		{ "." },

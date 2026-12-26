@@ -48,6 +48,7 @@ local ACTIONS = {
 	"search",
 	"select",
 	"copy_id",
+	"copy_brief",
 	"write",
 	"open_overlay",
 	"overlay_key",
@@ -155,7 +156,7 @@ local function test_table_matches_spec()
 		sorted_keys(km, "list"),
 		spec("j k up down g G home end ctrl+d ctrl+u pageup pagedown enter tab h l left right Z t 1 2 3 4 C /")
 	)
-	eq(sorted_keys(km, "issue"), spec("a b s p x n ctrl+n y ."))
+	eq(sorted_keys(km, "issue"), spec("a b s p x n ctrl+n y Y ."))
 	eq(sorted_keys(km, "detail"), spec("j k up down ctrl+d ctrl+u pageup pagedown tab shift+tab enter backspace"))
 	eq(sorted_keys(km, "overlay"), spec("up down enter tab esc"))
 end
@@ -191,6 +192,7 @@ local function test_list_and_detail_keys_call_the_app()
 		{ "x", "open_overlay prompt {id=demo-1,what=close}" },
 		{ "n", "open_overlay create {}" },
 		{ "y", "copy_id demo-1" },
+		{ "Y", "copy_brief demo-1" },
 		{ ".", "open_overlay picker {id=demo-1,what=actions}" },
 		{ "?", "open_overlay help {}" },
 		{ "r", "refresh" },
