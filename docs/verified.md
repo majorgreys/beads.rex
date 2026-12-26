@@ -1005,5 +1005,8 @@ Two more things found on the way:
   `alt+cmd+b`, but pressed in the Mac app ⌥⌘P went to the shell as `ESC p`. The action by name (`rex do`, the
   command palette) works. The README says so.
 
-beads.rex's action today closes an open popup with `close_layer`, which throws the viewer away; it should minimize
-it instead, as above.
+beads.rex's action closed an open popup with `close_layer`, which throws the viewer away; since 0.1.0 it minimizes
+it instead. Checked on the container with `rex do`: after `set_layer_state{state = "minimized"}` on a focused popup, the
+window's `focused_block_id` moves to the tab's terminal, and the layer stays in `view{}` with `state = "minimized"`
+(a normal layer has no `state` field). So the next press of the action finds the popup without the focus and
+restores it.
