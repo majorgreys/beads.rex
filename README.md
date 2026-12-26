@@ -4,6 +4,10 @@ A viewer for [beads](https://github.com/gastownhall/beads) projects inside [Rex]
 as a popup or a pane. It shows the issues of the project you are working in as a tree or a list, with the selected
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
+<p align="center">
+  <img alt="beads.rex opens in a popup over a shell in the demo project lighthouse. Focus shows what needs you, what is in progress, what is ready and what is blocked. The sections fold, a blocked issue opens, and b goes to the issue it waits on. A search for “lens” narrows the list. An issue is claimed and gets another status, and a new issue “Polish the brass” is created. Then the All and Open lists, a flat list and the tree, and the help." src="https://raw.githubusercontent.com/majorgreys/beads.rex/media/popup-light.gif" width="880">
+</p>
+
 ```
  beads  lighthouse    ▏Focus▕ Open  All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   list
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
