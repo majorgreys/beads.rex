@@ -971,13 +971,31 @@ the Mac app, with Tahir watching.
 | **folder cost** | `rex.block.call(<terminal>, "process")` answers the folder (`/home/tb/sifu-copy`) in 0.5–1.2 ms a terminal, 1.7 ms for two | The picker shows each terminal's folder |
 | **state folder** | `os.getenv` is a function; `XDG_STATE_HOME` is not set on the container, `HOME` is `/home/tb`; `rex.fs.home_dir()` answers `/home/tb` | `$XDG_STATE_HOME`, else `rex.fs.home_dir() .. "/.local/state"` |
 | **mkdir** | One `rex.fs.mkdir` makes two missing levels; `write`, `read`, `exists` and `remove` all answer `true` or the text, in under 3 ms | One call |
-| **focus** | `rex.session.focus_block{block_id}` from a key callback answers `{revision=…}`. For a terminal in the viewer's own tab, the Mac focuses it (typing goes there). For a terminal in another tab, the server makes it that tab's focused block and, from a CLI key, the active tab, but **the Mac stays on the tab it shows**. `rex.client.queue(action, args)` takes an action name (a string) and fails from a block callback, also as its first call: `no client in scope to perform`, so `session.select` and `client.tab.goto` cannot be asked for | `w` reaches terminals of the viewer's own tab only (Tahir's ruling, below) |
+| **focus** | `rex.session.focus_block{block_id}` from a key callback answers `{revision=…}`. For a terminal in the viewer's own tab, the Mac focuses it (typing goes there). For a terminal in another tab, the server makes it that tab's focused block and, from a CLI key, the active tab, but **the Mac stays on the tab it shows**. `rex.client.queue(action, args)` takes an action name (a string) and fails from a block callback, also as its first call: `no client in scope to perform`, so `session.select` and `client.tab.goto` cannot be asked for | Same tab: `focus_block` from the block. Another tab: only an action run by a client (a key bound with `rex.bind`, or the palette) can do it, see below |
 | **callbacks that may call rex.session** | key, `self:after` timer (0.5 ms) and `on.focus` (0.6 ms) | Refresh links on focus and on a timer |
 | **session ID after a restart** | Unchanged by `docker restart`; blocks and their IDs survive it too (the probe kept `block:…564684`) | The links file is keyed by session ID |
 | **block IDs** | A closed block's ID leaves `list_blocks`; a new block gets a new ID (8 opens, none reused) | A link whose block is not listed is dead |
 | **dead sessions** | `view` or `list_blocks` with a gone ID fails with `session … not found (status=404 code=session_not_found)`; `focus_block` on a gone block with `… not found in any window (code=not_found)` | Prune a session's links on `session_not_found` |
 | **popup after `w`** | Only one way keeps the viewer: `focus_block`, then `rex.session.set_layer_state{layer_id = <the popup's layer>, state = "minimized"}`, in the same key callback. The popup leaves the screen (on the Mac it becomes a chip at the bottom right) and the action's `set_layer_state{state = "normal", focus = true}` brings back the same block with its state. `close_layer` and `self:close()` close the block (the action then makes a new one); `close_layer` first ends the callback's block before the focus call; `state = "hidden"` is refused: `state must be 'normal' or 'minimized'` | `w` from a popup: focus, then minimize. The action, pressed on a minimized viewer, restores it |
 | **clipboard** | `self:copy(text)` from a key pressed in the Mac app puts the text on the Mac's clipboard (`probe 1798253598` pasted into a shell). From a key sent by the CLI the Mac's clipboard is unchanged: the copy goes to the client that pressed the key | `Y` copies with `self:copy` |
+
+### Another tab: only an action can show it
+
+Checked again on night's own server (Rex Server 1.1.0-preview.4, the same build), the Mac app attached locally,
+session `sifu` with two tabs. From a block callback:
+
+- `rex.client.perform{client_id = <the block's owner>, action = "session.select", …}` is refused: `a block cannot call
+  client.perform. It can call the methods of its own session and those of the other blocks in it`. The same call from
+  `rex do` with the app's client ID works, and the Mac shows the other tab.
+- `rex.invoke("probe_jump")` returns `true, nil`; nothing switches.
+
+From an action bound to a key (`rex.bind("alt+cmd+j", "probe_jump")`), pressed while the probe popup had the focus:
+`ctx` has `client_id` (the Mac app), `block_id` (the focused probe) and `origin = "key"`; `focus_block` on a terminal of
+another tab and then `rex.client.queue("session.select", {session_id, window_id})` switch the Mac to that tab with the
+terminal focused. Pressed again from there, it switches back.
+
+On night the Mac app does apply the server's `rex.bind` keys (⌥⌘P, ⌥⌘J); on the container server reached as a remote
+host it did not (below).
 
 Two more things found on the way:
 

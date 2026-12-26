@@ -234,6 +234,36 @@ local WAYS = {
 		end,
 	},
 	{
+		"focus, client.perform session.select{window_id} on this block's owner, then minimized",
+		function(self, layer, target)
+			local _, b = other_terminal(self)
+			local owner
+			for _, x in ipairs(rex.session.list_blocks({}).blocks or {}) do
+				if x.block_id == self.id then
+					owner = x.owner
+				end
+			end
+			say(self, "  owner: " .. tostring(owner))
+			rex.session.focus_block({ block_id = target })
+			local r, err = rex.client.perform({
+				client_id = owner,
+				action = "session.select",
+				session_id = session_id(self),
+				args = { session_id = session_id(self), window_id = b.window_id },
+			})
+			say(self, "  perform session.select: " .. show(r) .. " | err=" .. tostring(err))
+			return rex.session.set_layer_state({ layer_id = layer, state = "minimized" })
+		end,
+	},
+	{
+		"rex.invoke probe_jump from the block, then minimized",
+		function(self, layer)
+			local ok, r = pcall(rex.invoke, "probe_jump", {})
+			say(self, "  invoke probe_jump: " .. tostring(ok) .. " " .. show(r))
+			return rex.session.set_layer_state({ layer_id = layer, state = "minimized" })
+		end,
+	},
+	{
 		"focus, then self:close()",
 		function(self, _, target)
 			rex.session.focus_block({ session_id = session_id(self), block_id = target })
@@ -262,7 +292,7 @@ KEYS.h = function(self)
 	end
 end
 
-for n = 1, 7 do
+for n = 1, 9 do
 	KEYS[tostring(n)] = function(self)
 		self.state.way = n - 1
 		KEYS.h(self)

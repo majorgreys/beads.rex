@@ -32,3 +32,30 @@ rex.action({
 		})
 	end,
 })
+
+-- Bound to alt+cmd+j: focus a terminal of another tab and ask the client that pressed the key to show that tab.
+rex.action({
+	name = "probe_jump",
+	title = "Probe: jump to another tab's terminal",
+	run = function(ctx)
+		local sid = ctx and ctx.session_id
+		local v = rex.session.view({ session_id = sid })
+		local list = rex.session.list_blocks({ session_id = sid })
+		local target
+		for _, b in ipairs(list.blocks or {}) do
+			if (b.flavor or ""):find("terminal", 1, true) and b.window_id ~= v.active_window_id and not target then
+				target = b
+			end
+		end
+		rex.log("warn", "probe_jump: ctx client " .. tostring(ctx.client_id) .. ", block " .. tostring(ctx.block_id)
+			.. ", origin " .. tostring(ctx.origin) .. ", target " .. tostring(target and target.block_id))
+		if not target then
+			return "no terminal in another tab"
+		end
+		local r, e = rex.session.focus_block({ session_id = sid, block_id = target.block_id })
+		rex.log("warn", "probe_jump: focus_block " .. tostring(r and "ok") .. " " .. tostring(e))
+		local ok, err = pcall(rex.client.queue, "session.select", { session_id = sid, window_id = target.window_id })
+		rex.log("warn", "probe_jump: queue session.select " .. tostring(ok) .. " " .. tostring(err))
+		return "ok"
+	end,
+})
