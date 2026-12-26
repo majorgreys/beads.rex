@@ -65,14 +65,21 @@ It is unofficial, and made neither by the makers of beads nor by Superlogical, w
 
 ## Requirements
 
-- Rex Server 1.1.0-preview.4 or newer. `rex server status` prints the version of your server.
+- Rex Server 1.1.0-preview.4 or newer. `rex server status` prints the version of your server. Until Rex 1.1.0
+  ships, the Mac app brings this server only on its snapshot update channel; the Mac app's update settings say
+  which channel you are on.
 - [beads](https://github.com/gastownhall/beads) 1.4 or newer, as `bd` on the PATH of your login shell, or anywhere
   if you name it in the `bd` setting. An older bd gets a warning in the footer and is used all the same.
 
 ## Install
 
-There is no release yet. The one-line install comes with the first one; until then you install from a checkout
-of this repository, which is then used where it is:
+```sh
+curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh
+```
+
+This puts the latest release in `~/.local/share/rex/beads.rex`; run it again to update. The options below go
+after `sh -s --`, as in `… | sh -s -- --bd ~/.local/bin/bd`. To work from a checkout of your own instead, which is
+then used where it is:
 
 ```sh
 git clone https://github.com/majorgreys/beads.rex ~/src/beads.rex

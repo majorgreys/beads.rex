@@ -1,5 +1,9 @@
 #!/bin/sh
-# Installs beads.rex from a checkout that you keep yourself, which is then used where it is:
+# Installs the latest release of beads.rex into ${XDG_DATA_HOME:-~/.local/share}/rex/beads.rex, or updates to it:
+#
+#   curl -fsSL https://raw.githubusercontent.com/majorgreys/beads.rex/main/install.sh | sh
+#
+# Or from a checkout that you keep yourself, which is then used where it is:
 #
 #   sh install.sh --from /path/to/beads.rex
 #
@@ -20,12 +24,11 @@
 # is put back as it was. The same happens when the script is stopped on the way. A key that init.lua binds already
 # is left to it. --uninstall puts init.lua back too, when it no longer passes the check without the lines.
 #
-# Without --from it installs the latest release into ${XDG_DATA_HOME:-~/.local/share}/rex/beads.rex, or
-# updates to it. There is no release yet, so that needs a git repository to fetch from, in BEADS_REX_REPO.
+# Releases are the v* tags of the repository in BEADS_REX_REPO, this one on GitHub unless it is set.
 set -eu
 
-# Where releases are fetched from. It is set with the first release.
-REPO=${BEADS_REX_REPO:-}
+# Where releases are fetched from. Set and empty, there is none, and only --from installs.
+REPO=${BEADS_REX_REPO-https://github.com/majorgreys/beads.rex.git}
 FLOOR=1.1.0-preview.4
 PLUGIN=yt.lotus.beads
 # The lines in init.lua. An error of the plugin is caught and logged, so what follows in init.lua still runs, and
@@ -369,7 +372,7 @@ finish() {
 
 install() {
 	if [ -z "$from" ] && [ -z "$REPO" ]; then
-		fail "no release source yet; use --from <checkout>"
+		fail "no release source (BEADS_REX_REPO is empty); use --from <checkout>"
 	fi
 	check_rex
 	check_bd

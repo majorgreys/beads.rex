@@ -127,7 +127,7 @@ run() {
 	[ "$code" = "$wanted" ] || fail "exit $code, want $wanted"
 }
 
-# Where releases come from. There is none until the first release, so it is empty unless a test names one.
+# Where releases come from. Empty, so that no test reaches GitHub, unless a test names one.
 repo=
 
 says() { grep -qF -e "$1" "$tmp/out" || fail "does not say: $1"; }
@@ -546,9 +546,9 @@ done
 
 # --- the latest release ---
 
-new_home "no release source yet: a release install is refused" nosource
+new_home "no release source: a release install is refused" nosource
 run 1
-says "no release source yet; use --from <checkout>"
+says "no release source (BEADS_REX_REPO is empty); use --from <checkout>"
 absent "$config"
 no_link
 absent "$checkout"
