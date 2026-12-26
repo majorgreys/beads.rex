@@ -311,7 +311,10 @@ throwaway project; its first lines say what it needs.
 
 To work on the plugin in Rex, install it with `sh install.sh --from .` and run `rex config reload` after a change.
 
-`design/frames/` has the screens as character grids, and `docs/verified.md` what was checked on a real server.
+`tests/golden/` has the screens as character grids, which the tests compare against; after a change to what is
+drawn, `GOLDEN=write luajit tests/draw_test.lua` (or `overlays_test.lua`) writes them again, and the diff shows
+what changed.
+`docs/verified.md` has what was checked on a real server.
 
 ## License
 
