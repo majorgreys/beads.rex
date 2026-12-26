@@ -137,6 +137,34 @@ Read https://raw.githubusercontent.com/majorgreys/beads.rex/main/README.md first
 6. Tell me to press the key in a pane whose shell is inside a beads project, and ask me whether my issues show up.
 ```
 
+### With Amber
+
+With [Amber](https://github.com/rawnly/amber) set up in your `init.lua`, add beads.rex to its plugins and bind a
+key below:
+
+```lua
+amber.setup({
+  plugins = {
+    { "majorgreys/beads.rex", opts = {} },
+  },
+})
+rex.bind("alt+cmd+b", "beads")
+```
+
+Then run `amber install`, which clones it and reloads Rex. Options go in `opts`, as they would in `setup()`.
+
+### With clutch.rex
+
+With [clutch.rex](https://github.com/kevinswiber/clutch.rex) set up, save this as `plugins/beads.lua` beside your
+`init.lua`, and put the `rex.bind("alt+cmd+b", "beads")` line in `init.lua`:
+
+```lua
+return { "majorgreys/beads.rex", opts = {} }
+```
+
+Then run Plugins: Install from the command palette. Keep `opts`, even empty: without it clutch.rex loads the plugin
+without calling its `setup`, and nothing opens.
+
 ### From a checkout
 
 To work on beads.rex, or to follow `main`:
@@ -352,6 +380,9 @@ beads.rex draws on these public projects:
 
 - [things.rex](https://github.com/nikbrunner/things.rex) by nikbrunner (MIT): the one-line install and the setup
   prompt for coding agents follow its README.
+- [Amber](https://github.com/rawnly/amber) by rawnly and [clutch.rex](https://github.com/kevinswiber/clutch.rex) by
+  kevinswiber (both Apache-2.0), the plugin managers it installs with. Amber's guide to writing plugins says how Rex
+  finds the module of a block plugin.
 - [beads](https://github.com/gastownhall/beads), whose `bd` it runs, and [Rex](https://www.superlogical.com/rex),
   the terminal it runs in.
 
