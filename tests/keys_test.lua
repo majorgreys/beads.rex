@@ -293,6 +293,11 @@ local function test_rebind_and_errors()
 	eq(#errors, 0, errors[1])
 	eq(km:lookup("list", "8").name, "scope_focus", "its own name goes first")
 	eq(km:lookup("list", "9"), nil)
+	-- Even when it is false: the old name does not stand in for it.
+	km, errors = keymap.build({ scope_ready = "9", scope_focus = false })
+	eq(km:lookup("list", "9"), nil, "scope_ready is not taken")
+	eq(km:lookup("list", "1").name, "scope_focus", "the bad value leaves the default")
+	eq(errors[1], "keys.scope_focus: want a key or a list of keys")
 
 	km, errors = keymap.build({ nonesuch = "z", close = "a" })
 	eq(#errors, 2)

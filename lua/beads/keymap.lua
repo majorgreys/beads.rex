@@ -689,7 +689,10 @@ function M.build(overrides)
 		for name, value in pairs(given) do
 			overrides[name] = value
 		end
-		overrides.scope_focus, overrides.scope_ready = overrides.scope_focus or overrides.scope_ready, nil
+		if overrides.scope_focus == nil then
+			overrides.scope_focus = overrides.scope_ready
+		end
+		overrides.scope_ready = nil
 	end
 	local names = {}
 	for name in pairs(overrides or {}) do
