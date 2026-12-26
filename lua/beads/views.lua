@@ -240,6 +240,7 @@ function M.section_of(s, id, links)
 		return "#in_progress"
 	elseif
 		s.ready[id]
+		and not waits
 		and not one.assignee
 		and one.type ~= "epic"
 		and not any(s.children[id] or {}, not_closed, s)

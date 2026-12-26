@@ -310,6 +310,12 @@ local function test_open_blockers()
 	eq(ids(store.open_blockers(s, "z")), "x y", "bd's blocked set first, then the edges")
 	store.set_blocked(s, { { id = "z", blocked_by = { "far" } } })
 	eq(ids(store.open_blockers(s, "z")), "far y x", "bd may name an issue the snapshot does not hold")
+	s = store.new()
+	store.load_list(s, {
+		{ id = "pin", status = "pinned" },
+		{ id = "z", dependencies = { { depends_on_id = "pin", type = "blocks" } } },
+	})
+	eq(ids(store.open_blockers(s, "z")), "", "a pinned issue holds nothing up, as in bd")
 end
 
 test_load_order()

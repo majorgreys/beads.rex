@@ -472,6 +472,15 @@ local function test_focus_rules_edge_cases()
 	eq(views.section_of(s, "a"), "#other_open", "open, and bd does not call it ready")
 	eq(views.section_of(s, "b"), "#blocked", "the status")
 	eq(views.section_of(s, "c"), "#blocked", "bd's blocked set, whatever it names")
+
+	s = snapshot({
+		{ id = "open" },
+		{ id = "pin", status = "pinned" },
+		{ id = "waits", dependencies = { blocks("open") } },
+		{ id = "free", dependencies = { blocks("pin") } },
+	}, ready("waits", "free"), {})
+	eq(views.section_of(s, "waits"), "#blocked", "ready in bd's word, and waiting on an open issue")
+	eq(views.section_of(s, "free"), "#ready_to_assign", "a pinned issue holds nothing up")
 end
 
 local function test_focus_parent_with_closed_children_stays_put()
