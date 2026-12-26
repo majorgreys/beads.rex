@@ -2,15 +2,15 @@
 ────────────────────────────────────────
  ▾ ● e1  Build the garden shed       P1
    ├ ◐ .2  Pour the slab             P1
+   ├ ○ .3 ! Frame the walls          P2
  ┌ Actions · demo-c2 ─────────────────┐
- │ ▸ b  Go to the blocker             │
- │   a  Claim                         │
+ │ ▸ a  Claim                         │
  │   s  Set the status                │
  │   p  Set the priority              │
  │   x  Close                         │
  │   n  New issue                     │
  │   y  Copy the ID                   │
- │   Y  Copy a brief for an a…        │
+ │   Y  Copy a brief for an agent     │
  │   t  show as list                  │
  └────────────────────────────────────┘
 ▌▾ └ ○ c2  Loop two                  P4

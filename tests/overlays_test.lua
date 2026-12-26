@@ -370,11 +370,12 @@ function tests.test_picker_hotkeys_and_now()
 	eq(app:overlay().id, "demo-w0z")
 	t:press("esc")
 	eq(app:overlay(), nil)
+	-- An issue that waits on nothing has no way to its blocker.
 	assert(app:select("demo-d1"))
 	t:press(".")
 	eq(
 		hotkeys(app),
-		"b=Go to the blocker a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
+		"a=Claim s=Set the status p=Set the priority x=Close n=New issue y=Copy the ID Y=Copy a brief for an agent t=show as list"
 	)
 	t:press("a")
 	eq(t:argvs(), "update demo-d1 --claim --json")
@@ -438,6 +439,8 @@ function tests.test_picker_screens()
 	t:press("esc")
 	t:press(".")
 	local _, narrow = t:screen(40, 22)
+	hasnt(narrow, "Go to the blocker")
+	has(narrow, "Copy a brief for an agent ")
 	golden("overlays/picker_actions_narrow", narrow)
 end
 

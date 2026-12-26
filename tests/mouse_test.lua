@@ -553,14 +553,15 @@ local function test_actions_menu_lists_valid()
 		end
 		return table.concat(out, " ")
 	end
-	eq(listed(), "blocker claim set_status set_priority close new copy_id copy_brief toggle_view")
+	-- demo-p1 waits on nothing, so there is no way to a blocker.
+	eq(listed(), "claim set_status set_priority close new copy_id copy_brief toggle_view")
 	t:key("esc")
 	app:target().assignee = "kim"
 	t:key(".")
-	eq(listed(), "blocker set_status set_priority close new copy_id copy_brief toggle_view")
+	eq(listed(), "set_status set_priority close new copy_id copy_brief toggle_view")
 	-- A tap on an item runs it.
 	local hit = app.cache.hits.overlay
-	t:tap(hit.x1 + 3, hit.y1 + 2)
+	t:tap(hit.x1 + 3, hit.y1 + 1)
 	eq(app:overlay().what, "status")
 end
 
