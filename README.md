@@ -107,11 +107,37 @@ rex.bind("alt+cmd+b", "beads")                           -- a popup over the win
 rex.bind("alt+shift+cmd+b", "beads", { type = "pane" })  -- a pane beside the one in front
 ```
 
+## Focus
+
+The viewer starts on Focus. It shows every issue that is not closed once, in the first section that fits:
+
+| Section | What is in it |
+|---|---|
+| Needs you | has the label `human` |
+| In progress | in progress, with no open blocker |
+| Ready to assign | ready for bd, with no assignee and no open child, and not an epic |
+| Blocked | has an open blocker, or bd or its status says blocked |
+| Other open | the rest; folded at first when it holds more than 20 |
+
+A section with no issue is left out. A row says on its right what the issue waits on, such as `← proj-12`, or else
+who has it, how many children are open, or its type. A search unfolds every section.
+
+The cursor can stand on a heading. `h` on an issue goes to its heading, `h` on a heading folds it, `l` unfolds it
+or goes to its first issue, and `↩` or a tap folds or unfolds it. `Z` folds or unfolds all of them.
+
+The detail of an issue with open blockers lists them under "Waiting on", above the description, and `b` goes to the
+first one. Where the list is all there is, a line at its foot says `<id>  waits on <id>`. `t` shows the selected
+issue in the tree of Open.
+
+`Y` copies a brief for an agent: fixed text with the issue's ID, and nothing from its title or description. For an
+issue under Ready to assign it says to claim the issue before starting. For any other it says to look and not claim.
+
 ## Opening it
 
 The action `beads` opens the project of the folder that the focused terminal is in. Pressed again, it gives an
-open viewer the focus, and minimizes a popup that has it. A tab holds one popup and one pane at most. The action is in
-the command palette as Beads.
+open viewer the focus, and minimizes a popup that has it; pressed once more, it brings the same viewer back. A tab
+holds one popup and one pane at most. The action is in the command palette as Beads. If the key does nothing, "Beads"
+in the command palette works. This was seen with the Mac app attached to a remote server.
 
 A block can also be opened without the action, on any folder inside a project:
 
@@ -126,6 +152,10 @@ rex block call -b BLOCK select '{"id":"proj-12"}'
 rex block call -b BLOCK close '{"id":"proj-12","reason":"Done"}'
 rex block call -b BLOCK new '{"title":"Order the hinges","type":"chore","priority":3}'
 ```
+
+`scope_focus` shows Focus, `blocker` goes to what an issue waits on and `copy_brief` copies the brief; the last two
+take an `id`, or else act on the selected issue. There is no `scope_ready` any more. A `keys = { scope_ready = … }`
+override still works, as `scope_focus`.
 
 A write returns as soon as it is sent. What bd made of it comes as the block's `wrote` event.
 
@@ -154,20 +184,23 @@ reason and no question.
 | `↩` | open the detail |
 | `tab` | the other pane |
 | `h` `l` `←` `→` | fold or go to the parent, unfold or go to the first child |
+| `h` `l` `↩` on a heading | fold it, unfold it or go to its first issue, fold or unfold |
 | `Z` | fold or unfold all |
-| `t` | tree or list |
-| `1` `2` `3` `4` | Ready, Open, All, Closed |
+| `t` | tree or list; in Focus, the selected issue in the tree of Open |
+| `1` `2` `3` `4` | Focus, Open, All, Closed |
 | `C` | show or hide closed issues |
 | `/` | search |
 
 | The selected issue | |
 |---|---|
+| `b` | go to the first open blocker |
 | `a` | claim |
 | `s` | set the status |
 | `p` | set the priority |
 | `x` | close with a reason, or reopen |
 | `n` `ctrl+n` | new issue |
 | `y` | copy the ID |
+| `Y` | copy a brief for an agent |
 | `.` | actions |
 
 | Detail | |
@@ -189,7 +222,7 @@ is under it. A tap on a phone is a press.
 | `bd` | `"bd"` | a name that is looked for on the PATH of your login shell, or an absolute path; `~/` is your home folder |
 | `projects` | `{}` | `name = { dir = "/path" }` or `name = { beads_dir = "/path/.beads" }` |
 | `default_project` | none | the project of a block that is opened with no folder |
-| `scope` | `"open"` | `"ready"`, `"open"`, `"all"` or `"closed"`, until you choose another |
+| `scope` | `"focus"` | `"focus"`, `"open"`, `"all"` or `"closed"`, until you choose another; `"ready"` is read as `"focus"` |
 | `view` | `"tree"` | `"tree"` or `"list"`, until you choose another |
 | `layout` | `"side"` | where a block 100 columns wide and 24 lines tall puts the detail: `"side"` by side with the list, or `"below"` it. A smaller block lays out as it always does. A block keeps what `v` chose |
 | `poll` | `{ focused = 5, unfocused = 15, idle = 60 }` | seconds between reads; `false` turns them off |
