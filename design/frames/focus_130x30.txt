@@ -1,0 +1,30 @@
+ beads  demo    ▏Focus▕ Open  All  Closed                                    1 in progress · 6 ready · 2 blocked · 14 open   list
+────────────────────────────────────────────────────┬─────────────────────────────────────────────────────────────────────────────
+ Needs you · 1                                      │ ○ open · task · P2                                                demo-e1.3
+ ○ demo-h1    Bad [31mred[0m ti…                 P2 │ Frame the walls
+ In progress · 1                                    │ updated 2 h ago
+ ◐ demo-e1.2  Pour the slab       alex           P1 │
+ Ready to assign · 5                                │ Part of
+ ● demo-d1    Order gravel                       P2 │  ● demo-e1  Build the garden shed
+ ● demo-e1.4  Fit the roof                       P2 │ Must complete first
+ ● demo-p1    Paint the fence     chore          P2 │  ◐ demo-e1.2  Pour the slab
+ ● demo-r1    Fix the water butt  bug            P2 │
+ ● demo-r2    Clean the gutters                  P3 │
+ Blocked · 2                                        │
+ ○ demo-w0z ! Choose the door     ← demo-e1.2    P1 │
+▌○ demo-e1.3! Frame the walls     ← demo-e1.2    P2 │
+ Other open · 5                                     │
+ ● demo-e1    Build the garden …  epic · 3 open  P1 │
+ ○ demo-s1    Check the drawings                 P2 │
+ ◌ demo-f1    Plant the hedge                    P3 │
+ ○ demo-c1    Loop one            task · 1 open  P4 │
+ ○ demo-c2    Loop two            task · 1 open  P4 │
+                                                    │
+                                                    │
+                                                    │
+                                                    │
+                                                    │
+                                                    │
+                                                    │
+────────────────────────────────────────────────────┴─────────────────────────────────────────────────────────────────────────────
+ ↩ detail · / search · a claim · s status · p priority · x close · n new · ? help                                     fresh · 4 s

@@ -2,6 +2,7 @@
 -- what to show and leave the words and colours to the painter. The store is only read.
 
 local store = require("beads.store")
+local text = require("beads.text")
 
 local M = {}
 
@@ -269,6 +270,33 @@ local function in_focus_order(s, ids)
 	return ids
 end
 
+local REASON_CELLS = 16
+
+-- What a Focus row says on its right: what the issue waits on, else who has it, else what it is. nil for a plain one.
+local function reason_of(s, one, links)
+	local value, role = nil, "dim"
+	local blocker = store.open_blockers(s, one.id)[1]
+	local link = links and links[one.id]
+	if blocker then
+		value, role = "← " .. blocker, "blocked"
+	elseif link then
+		value = "↗ " .. (link.gone and "gone" or link.label)
+	elseif one.assignee then
+		value = one.assignee
+	else
+		local open = 0
+		for _, child in ipairs(s.children[one.id] or {}) do
+			open = open + (not_closed(s, child) and 1 or 0)
+		end
+		if open > 0 then
+			value = one.type .. " · " .. open .. " open"
+		elseif one.type ~= (s.types[1] and s.types[1].name or "task") then
+			value = one.type
+		end
+	end
+	return value and { text = text.fit(value, REASON_CELLS), role = role }
+end
+
 -- The Focus scope: each open issue once, under the heading of its section. A search unfolds every section.
 local function focus(s, ids, folds, links, searching)
 	local parts = {}
@@ -292,7 +320,9 @@ local function focus(s, ids, folds, links, searching)
 				{ kind = "section", key = key, count = #part, depth = 0, selectable = true, folded = folded }
 			if not folded then
 				for _, id in ipairs(in_focus_order(s, part)) do
-					rows[#rows + 1] = issue_row(s.by_id[id])
+					local row = issue_row(s.by_id[id])
+					row.reason = reason_of(s, row.issue, links)
+					rows[#rows + 1] = row
 				end
 			end
 		end

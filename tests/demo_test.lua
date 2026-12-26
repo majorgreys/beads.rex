@@ -354,6 +354,39 @@ function tests.test_demo_runs_full_flow()
 	eq(again.cache.app:target(free).assignee, nil)
 end
 
+function tests.test_demo_focus_sections()
+	local block, demo_type = open({ mode = "popup", scope = "focus" })
+	local app = block.cache.app
+	wait(4)
+	assert(app.cache.loaded)
+	local under, seen, issues, key = {}, {}, 0, nil
+	for _, row in ipairs(app.cache.rows) do
+		if row.kind == "section" then
+			key = row.key
+			under[#under + 1] = key .. " " .. row.count .. ":"
+		else
+			assert(not seen[row.key], row.key .. " twice")
+			seen[row.key], issues = true, issues + 1
+			under[#under] = under[#under] .. " " .. row.key
+		end
+	end
+	eq(issues, 12)
+	local function has_all(line, head, ...)
+		eq(line:sub(1, #head), head)
+		for _, id in ipairs({ ... }) do
+			assert((line .. " "):find(" " .. id .. " ", 1, true), id .. " is not in " .. line)
+		end
+	end
+	eq(#under, 5)
+	has_all(under[1], "#needs_you 1:", "light-q5")
+	has_all(under[2], "#in_progress 1:", "light-k3.2")
+	has_all(under[3], "#ready_to_assign 4:", "light-t7.1", "light-t7.2", "light-z1", "light-d4")
+	has_all(under[4], "#blocked 2:", "light-k3.3", "light-k3.4")
+	has_all(under[5], "#other_open 4:", "light-k3", "light-t7", "light-b2", "light-m9")
+	local shown = screen(block, demo_type)
+	assert(shown:find("7 ready", 1, true), shown)
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

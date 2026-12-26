@@ -323,6 +323,7 @@ local function draw_list(view, frame, x0, y0)
 		store = cache.store,
 		narrow = view.narrow,
 		flat = flat,
+		focus = state.scope == "focus",
 		short_ids = view.narrow and summary(view).prefix or nil,
 		focused = state.focus == "list" and cache.focused ~= false,
 	}

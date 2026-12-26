@@ -342,6 +342,57 @@ local function test_section_headings()
 	end
 end
 
+local function test_focus_reason_column()
+	local s = loaded("list_open")
+	local rows = views.build(s, { scope = "focus" })
+	local by_key = {}
+	for _, row in ipairs(rows) do
+		by_key[row.key] = row
+	end
+	local opts = { store = s, flat = true, focus = true }
+	local layout = paint.layout(rows, 1, #rows, 52, opts)
+	eq(layout.type_width, 0, "no type column")
+	eq(layout.reason_width, 13, "epic · 3 open")
+	opts.layout = layout
+	local function row(key)
+		return paint.row(by_key[key], 52, opts)
+	end
+	local function line(mark, id, blocked, title, reason, priority)
+		return " "
+			.. mark
+			.. " "
+			.. pad(id, 9)
+			.. blocked
+			.. " "
+			.. pad(title, 18)
+			.. "  "
+			.. pad(reason, 13)
+			.. "  "
+			.. priority
+			.. " "
+	end
+	eq(text_of(row("demo-e1.2")), line("◐", "demo-e1.2", " ", "Pour the slab", "alex", "P1"))
+	eq(text_of(row("demo-e1.3")), line("○", "demo-e1.3", "!", "Frame the walls", "← demo-e1.2", "P2"))
+	eq(text_of(row("demo-r2")), line("●", "demo-r2", " ", "Clean the gutters", "", "P3"))
+	eq(look_of(row("demo-e1.3"), "← demo-e1.2"), "fg:1")
+	eq(look_of(row("demo-e1.2"), "alex"), "dim")
+	-- Alone, a row lays itself out.
+	opts.layout = nil
+	starts(text_of(row("demo-r1")), " ● demo-r1  Fix the water butt")
+	assert(text_of(row("demo-r1")):find("  bug  P2 $"))
+
+	eq(paint.layout(rows, 1, #rows, 40, opts).reason_width, 13)
+	eq(paint.layout(rows, 1, #rows, 39, opts).reason_width, 0)
+	local narrow = { store = s, flat = true, focus = true, narrow = true }
+	eq(paint.layout(rows, 1, #rows, 52, narrow).reason_width, 0)
+	assert(not text_of(paint.row(by_key["demo-e1.2"], 39, opts)):find("alex"))
+	assert(not text_of(paint.row(by_key["demo-e1.2"], 52, narrow)):find("alex"))
+	-- Outside Focus nothing changes.
+	local other = paint.layout(rows, 1, #rows, 52, { store = s, flat = true })
+	eq(other.reason_width, 0)
+	eq(other.type_width, 7)
+end
+
 test_roles_are_palette_colours()
 test_row_columns()
 test_columns_drop_by_width()
@@ -350,5 +401,6 @@ test_colours_and_selection()
 test_badge()
 test_line_styles()
 test_odd_characters_fill_the_row()
+test_focus_reason_column()
 test_section_headings()
 print("paint ok")

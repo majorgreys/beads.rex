@@ -266,6 +266,25 @@ end
 
 local OLD = '{"data":{"version":"1.3.0"},"schema_version":1}'
 
+-- demo-h1 asks for somebody, so that every section is there.
+local function test_golden_focus_sizes()
+	local list = assert(rex.json.decode(fixture("list_open")))
+	for _, row in ipairs(list) do
+		if row.id == "demo-h1" then
+			table.insert(row.labels, "human")
+		end
+	end
+	for _, size in ipairs({ { 64, 30 }, { 104, 30 }, { 130, 30 } }) do
+		F.clock(0)
+		local t = setup({ settings = { scope = "focus" } })
+		local app = t:load({ list = rex.json.encode(list) })
+		assert(app:select("demo-e1.3"))
+		F.advance(4)
+		local _, screen = t:screen(size[1], size[2])
+		golden("focus_" .. size[1] .. "x" .. size[2], screen)
+	end
+end
+
 local function test_error_screens()
 	local function failed(stderr, code)
 		return ran(code or 1, "", stderr)
@@ -1087,10 +1106,53 @@ local function test_draw_budget()
 	has(screen, "Issue number 2999")
 end
 
+-- Focus builds its rows when the list or the folds change, never to draw them.
+local function test_focus_draw_budget()
+	F.clock(0)
+	local list, ready = {}, {}
+	for i = 1, 500 do
+		list[i] = { id = "big-" .. i, title = "Issue number " .. i, priority = i % 5, status = "open" }
+		list[i].issue_type = "bug"
+		ready[i] = { id = "big-" .. i }
+	end
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load({ list = rex.json.encode(list), ready = rex.json.encode(ready), blocked = "[]" })
+	eq(#app.cache.rows, 501)
+	local views = require("beads.views")
+	local build, row, builds, calls = views.build, paint.row, 0, 0
+	views.build = function(...)
+		builds = builds + 1
+		return build(...)
+	end
+	paint.row = function(...)
+		calls = calls + 1
+		return row(...)
+	end
+	local best, screen = math.huge, nil
+	local ok, err = pcall(function()
+		for _ = 1, 5 do
+			calls = 0
+			local grid = F.grid(130, 30)
+			local from = os.clock()
+			draw.draw(app, grid)
+			best = math.min(best, os.clock() - from)
+			assert(calls > 0 and calls <= 30, calls .. " rows painted for 30 lines")
+			screen = F.dump(grid)
+		end
+	end)
+	views.build, paint.row = build, row
+	assert(ok, err)
+	eq(builds, 0, "views.build during draw")
+	has(screen, "Ready to assign · 500")
+	has(screen, "bug  P0")
+	assert(best < 0.02, ("the draw took %.1f ms"):format(best * 1000))
+end
+
 test_golden_wide()
 test_golden_medium()
 test_golden_narrow()
 test_focus_scope_sections()
+test_golden_focus_sizes()
 test_header_counts_in_focus()
 test_error_screens()
 test_no_project()
@@ -1115,5 +1177,6 @@ test_search_and_lost_cursor()
 test_status_word_column()
 test_header_makes_room()
 test_list_window_follows_the_cursor()
+test_focus_draw_budget()
 test_draw_budget()
 print("draw ok")

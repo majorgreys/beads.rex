@@ -490,6 +490,68 @@ local function test_focus_parent_with_closed_children_stays_put()
 	eq(views.section_of(s, "p.2"), "#ready_to_assign")
 end
 
+local function reason_of(rows, key)
+	local reason = assert(by_key(rows, key), "no row " .. key).reason
+	if reason then
+		return reason.text, reason.role
+	end
+end
+
+local function test_focus_reason_column()
+	local rows = focus(loaded())
+	for _, case in ipairs({
+		{ "demo-e1.3", "← demo-e1.2", "blocked" },
+		{ "demo-w0z", "← demo-e1.2", "blocked" }, -- and sam has it
+		{ "demo-e1.2", "alex", "dim" },
+		{ "demo-e1", "epic · 3 open", "dim" },
+		{ "demo-r1", "bug", "dim" },
+		{ "demo-r2" },
+	}) do
+		local value, role = reason_of(rows, case[1])
+		eq(value, case[2], case[1])
+		eq(role, case[3], case[1])
+	end
+	rows = focus(loaded("list_all"))
+	eq(reason_of(rows, "demo-p1"), "chore", "its children are closed")
+	eq(reason_of(rows, "demo-e1"), "epic · 3 open", "the closed child is not counted")
+end
+
+local function test_focus_reason_parent_not_epic()
+	local s = snapshot({
+		{ id = "p" },
+		{ id = "p.1", parent = "p" },
+		{ id = "p.2", parent = "p" },
+	}, {}, {})
+	eq(reason_of(focus(s), "p"), "task · 2 open")
+end
+
+local function test_focus_reason_is_cut()
+	local s = snapshot({ { id = "a", assignee = string.rep("n", 40) } }, {}, {})
+	local value = reason_of(focus(s), "a")
+	eq(value, string.rep("n", 15) .. "…")
+	eq(rex.text.width(value), 16)
+end
+
+local function test_focus_reason_link_order()
+	local s = snapshot({
+		{ id = "a" },
+		{ id = "waits", assignee = "sam", dependencies = { blocks("a") } },
+		{ id = "linked", assignee = "sam" },
+		{ id = "gone", assignee = "sam" },
+	}, {}, {})
+	local link = { block_id = "b1", label = "one" }
+	local rows = focus(s, {
+		links = { waits = link, linked = link, gone = { block_id = "b2", label = "two", gone = true } },
+	})
+	eq(reason_of(rows, "waits"), "← a", "the blocker comes first")
+	local value, role = reason_of(rows, "linked")
+	eq(value, "↗ one", "a link beats the assignee")
+	eq(role, "dim")
+	value, role = reason_of(rows, "gone")
+	eq(value, "↗ gone")
+	eq(role, "dim")
+end
+
 local function test_focus_order()
 	local s = snapshot({
 		{ id = "x-10", updated_at = "2026-12-01T10:00:00Z" },
@@ -630,6 +692,10 @@ test_cycle_safe_tree()
 test_focus_sections_and_rules()
 test_focus_rules_edge_cases()
 test_focus_parent_with_closed_children_stays_put()
+test_focus_reason_column()
+test_focus_reason_parent_not_epic()
+test_focus_reason_is_cut()
+test_focus_reason_link_order()
 test_focus_order()
 test_focus_search_counts()
 test_focus_other_open_folds_past_20()
