@@ -706,8 +706,8 @@ local function test_selection_band()
 	eq(cell(grid, 1, 11), "▌")
 	eq(styles(grid, 1, 11), "bg:#e8eef8/#283040 bold fg:4", "the edge")
 	eq(styles(grid, 20, 11), "bg:#e8eef8/#283040", "the title")
-	eq(cell(grid, 15, 11), "!")
-	eq(styles(grid, 15, 11), "bg:#e8eef8/#283040 fg:1", "the ! keeps its colour")
+	eq(cell(grid, 16, 11), "!")
+	eq(styles(grid, 16, 11), "bg:#e8eef8/#283040 fg:1", "the ! keeps its colour")
 	eq(styles(grid, 52, 11), "bg:#e8eef8/#283040", "to the last cell of the list")
 	eq(styles(grid, 53, 11), "dim", "the divider is not the list's")
 	eq(styles(grid, 20, 10), "")
@@ -811,7 +811,7 @@ local function test_medium_stacked()
 	local t, app = with_door()
 	local grid, screen = t:screen(72, 30)
 	-- 26 rows between the rules: the detail has the bottom 40%, under a rule of its own.
-	eq(line(screen, 16), " ▾ └ ○ demo-c2  Loop two" .. string.rep(" ", 45) .. "P4")
+	eq(line(screen, 16), " ▾ └ ○ demo-c2   Loop two" .. string.rep(" ", 44) .. "P4")
 	eq(line(screen, 17), "")
 	eq(line(screen, 18), string.rep("─", 72))
 	eq(line(screen, 19), " ○ open · feature · P1" .. string.rep(" ", 41) .. "demo-w0z")
@@ -833,7 +833,7 @@ local function test_medium_stacked()
 	eq(line(screen, 3), " ○ open · feature · P1" .. string.rep(" ", 41) .. "demo-w0z")
 	app:leave_detail()
 	_, screen = t:screen(72, 23)
-	eq(line(screen, 3), " ▾ ● demo-e1    Build the garden shed" .. string.rep(" ", 23) .. "epic     P1")
+	eq(line(screen, 3), " ▾ ● demo-e1     Build the garden shed" .. string.rep(" ", 22) .. "epic     P1")
 end
 
 local function test_tells_the_app_its_sizes()
@@ -1022,29 +1022,29 @@ local function test_status_word_column()
 			.. pad("open", 11)
 			.. "  "
 			.. pad("demo-e1", 9)
-			.. "  "
-			.. pad("Build the garden shed", 45)
+			.. "   "
+			.. pad("Build the garden shed", 44)
 			.. "  epic     P1"
 	)
 	eq(
 		line(screen, 4),
-		"   ├ ◐ in progress  " .. pad(".2", 7) .. "  " .. pad("Pour the slab", 45) .. "  " .. pad("", 7) .. "  P1"
+		"   ├ ◐ in progress  " .. pad(".2", 7) .. "   " .. pad("Pour the slab", 44) .. "  " .. pad("", 7) .. "  P1"
 	)
 	eq(
 		line(screen, 5),
-		"   ├ ○ " .. pad("open", 11) .. "  " .. pad(".3", 7) .. "! " .. pad("Frame the walls", 54) .. "  P2"
+		"   ├ ○ " .. pad("open", 11) .. "  " .. pad(".3", 7) .. " ! " .. pad("Frame the walls", 53) .. "  P2"
 	)
-	has(line(screen, 13), "   ○ review       demo-s1    Check the drawings ")
-	has(line(screen, 14), "   ◌ deferred     demo-f1    Plant the hedge ")
+	has(line(screen, 13), "   ○ review       demo-s1     Check the drawings ")
+	has(line(screen, 14), "   ◌ deferred     demo-f1     Plant the hedge ")
 	-- One column less than 80 and the word is gone; the type stays.
 	_, screen = t:screen(79, 20)
 	eq(
 		line(screen, 3),
-		"▌▾ ● " .. pad("demo-e1", 9) .. "  " .. pad("Build the garden shed", 49) .. "  epic     P1"
+		"▌▾ ● " .. pad("demo-e1", 9) .. "   " .. pad("Build the garden shed", 48) .. "  epic     P1"
 	)
 	-- Beside the detail the list is 52 columns at most, so a wide block has no word either.
 	_, screen = t:screen(200, 20)
-	has(line(screen, 3), "▾ ● demo-e1    Build the garden shed ")
+	has(line(screen, 3), "▾ ● demo-e1     Build the garden shed ")
 end
 
 -- What does not fit in the header is left out whole, the scopes last.

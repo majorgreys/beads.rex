@@ -1,19 +1,19 @@
  beads  demo   Focus ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
 ────────────────────────────────────────────────────────────────────────
-▌▾ ● demo-e1    Build the garden shed                       epic     P1
-   ├ ◐ .2       Pour the slab                                        P1
-   ├ ○ .3     ! Frame the walls                                      P2
-   └ ● .4       Fit the roof                                         P2
-   ● demo-p1    Paint the fence                             chore    P2
-   ● demo-d1    Order gravel                                         P2
-   ● demo-r1    Fix the water butt                          bug      P2
-   ● demo-r2    Clean the gutters                                    P3
-   ○ demo-w0z ! Choose the door                             feature  P1
-   ○ demo-h1    Bad [31mred[0m title second line                     P2
-   ○ demo-s1    Check the drawings                                   P2
-   ◌ demo-f1    Plant the hedge                                      P3
- ▾ ○ demo-c1    Loop one                                             P4
- ▾ └ ○ demo-c2  Loop two                                             P4
+▌▾ ● demo-e1     Build the garden shed                      epic     P1
+   ├ ◐ .2        Pour the slab                                       P1
+   ├ ○ .3      ! Frame the walls                                     P2
+   └ ● .4        Fit the roof                                        P2
+   ● demo-p1     Paint the fence                            chore    P2
+   ● demo-d1     Order gravel                                        P2
+   ● demo-r1     Fix the water butt                         bug      P2
+   ● demo-r2     Clean the gutters                                   P3
+   ○ demo-w0z  ! Choose the door                            feature  P1
+   ○ demo-h1     Bad [31mred[0m title second line                    P2
+   ○ demo-s1     Check the drawings                                  P2
+   ◌ demo-f1     Plant the hedge                                     P3
+ ▾ ○ demo-c1     Loop one                                            P4
+ ▾ └ ○ demo-c2   Loop two                                            P4
 
 
 ────────────────────────────────────────────────────────────────────────

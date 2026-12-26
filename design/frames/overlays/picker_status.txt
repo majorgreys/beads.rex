@@ -1,16 +1,16 @@
  beads  demo     Focus ▏Open▕ All  Closed          1 in progress · 6 ready · 2 blocked · 14 open   tree
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
- ▾ ● demo-e1    Build the garden shed   epic     P1 │ ○ open · feature · P1                    demo-w0z
-   ├ ◐ .2       Pour the slab                    P1 │ Choose the door
-   ├ ○ .3     ! Frame the walls                  P2 │ sam · updated 2 h ago · 2 comments
-   └ ● .4       Fit the roof                     P2 │
-   ● demo-p1    Paint the fence         chore    P2 │ Waiting on
-   ● demo-d1    Order gravel                     P2 │  ◐ demo-e1.2  Pour the slab  alex
-   ● demo-r1    Fix the water butt      bug      P2 │
-   ● demo-r2    Clean the gutters                P3 │ Description
-▌  ○ demo-w0z ! Choose the door         feature  P1 │ Oak or pine.
- ┌ Status · demo-w0z ───────────┐tle …           P2 │
- │   o  ○ open            ←now  │s               P2 │ Comments (2)
+ ▾ ● demo-e1     Build the garden shed  epic     P1 │ ○ open · feature · P1                    demo-w0z
+   ├ ◐ .2        Pour the slab                   P1 │ Choose the door
+   ├ ○ .3      ! Frame the walls                 P2 │ sam · updated 2 h ago · 2 comments
+   └ ● .4        Fit the roof                    P2 │
+   ● demo-p1     Paint the fence        chore    P2 │ Waiting on
+   ● demo-d1     Order gravel                    P2 │  ◐ demo-e1.2  Pour the slab  alex
+   ● demo-r1     Fix the water butt     bug      P2 │
+   ● demo-r2     Clean the gutters               P3 │ Description
+▌  ○ demo-w0z  ! Choose the door        feature  P1 │ Oak or pine.
+ ┌ Status · demo-w0z ───────────┐itle…           P2 │
+ │   o  ○ open            ←now  │gs              P2 │ Comments (2)
  │ ▸ i  ◐ in progress           │                P3 │ ↩ to load
  │   b  ○ blocked               │                P4 │
  │   d  ◌ deferred              │                P4 │

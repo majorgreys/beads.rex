@@ -273,7 +273,7 @@ function M.row(row, width, opts)
 			put(" ")
 		end
 	else
-		put(pad(id, layout.id_width - indent(row, opts)))
+		put(pad(id, layout.id_width - indent(row, opts)) .. " ")
 		put(blocked and "!" or " ", "blocked")
 		put(" ")
 	end
