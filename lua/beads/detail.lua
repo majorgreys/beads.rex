@@ -101,8 +101,7 @@ local TEXTS = {
 
 -- `opts`: show_on_rest (default true) and open (the detail has the focus of the app, so `show` has been asked for),
 -- which decide what stands where a `show` is awaited; now (epoch seconds, default the clock); id = false for a pane
--- whose header already names the issue, so the head goes without the ID; links ({ [issue_id] = { label, gone } }) for
--- the terminals linked to issues.
+-- whose header already names the issue, so the head goes without the ID.
 function M.build(issue, s, width, opts)
 	opts = opts or {}
 	local now = opts.now or os.time()
@@ -182,8 +181,8 @@ function M.build(issue, s, width, opts)
 		waiting()
 	end
 
-	-- What it waits on, one line for each issue down the chain: mark, ID, title, then who has it or the terminal
-	-- linked to it. The title is what gives way in a narrow pane.
+	-- What it waits on, one line for each issue down the chain: mark, ID, title, then who has it. The title
+	-- is what gives way in a narrow pane.
 	local chain = store.blocker_chain(s, id)
 	local waits_on = {}
 	for _, other in ipairs(store.open_blockers(s, id)) do
@@ -198,10 +197,7 @@ function M.build(issue, s, width, opts)
 		local indent = string.rep("  ", entry.depth - 1)
 		local line
 		if other then
-			local link = opts.links and opts.links[entry.id]
-			local pane = link and (link.gone and "gone" or link.label)
-			local tail = pane and "↗ " .. pane or other.assignee
-			tail = tail and "  " .. tail or ""
+			local tail = other.assignee and "  " .. other.assignee or ""
 			local head = " " .. indent .. mark_of(s, other.status, entry.id) .. " " .. entry.id
 			-- With no room for the ID and the tail, the ID is what stays.
 			if text.width(head) + text.width(tail) > width then

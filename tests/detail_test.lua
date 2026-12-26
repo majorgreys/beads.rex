@@ -434,17 +434,6 @@ local function test_waiting_on_cuts_the_title_first()
 	eq(value, " ◐ demo…")
 end
 
-local function test_waiting_on_shows_a_link()
-	local s = loaded("list_open")
-	local result = build(s, "demo-e1.3", 60, { links = { ["demo-e1.2"] = { label = "slab crew" } } })
-	local at = find(result, "Waiting on") + 1
-	eq(text_of(result.lines[at]), " ◐ demo-e1.2  Pour the slab  ↗ slab crew")
-	result = build(s, "demo-e1.3", 60, { links = { ["demo-e1.2"] = { label = "slab crew", gone = true } } })
-	eq(text_of(result.lines[at]), " ◐ demo-e1.2  Pour the slab  ↗ gone")
-	result = build(s, "demo-e1.3", 60, { links = { ["demo-w0z"] = { label = "door" } } })
-	eq(text_of(result.lines[at]), " ◐ demo-e1.2  Pour the slab  alex", "another issue's link")
-end
-
 local function test_must_complete_first_keeps_the_rest()
 	local s = loaded("list_open")
 	eq(find(build(s, "demo-e1.3"), "Must complete first"), nil)
@@ -503,7 +492,6 @@ test_waiting_on_above_the_description()
 test_waiting_on_indents()
 test_waiting_on_lines_are_targets()
 test_waiting_on_cuts_the_title_first()
-test_waiting_on_shows_a_link()
 test_must_complete_first_keeps_the_rest()
 test_waiting_on_fork()
 print("detail_test ok")

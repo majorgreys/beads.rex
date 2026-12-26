@@ -208,8 +208,8 @@ local function has_label(one, name)
 end
 
 -- The Focus section of an open issue: the first whose rule it meets. nil for a closed issue and for one that the
--- snapshot does not hold. `links` has the pane link of each linked issue, gone or not.
-function M.section_of(s, id, links)
+-- snapshot does not hold.
+function M.section_of(s, id)
 	local one = s.by_id[id]
 	if not one or closed(s, id) then
 		return nil
@@ -227,7 +227,6 @@ function M.section_of(s, id, links)
 		and not one.assignee
 		and one.type ~= "epic"
 		and not any(s.children[id] or {}, not_closed, s)
-		and not (links and links[id])
 	then
 		return "#ready_to_assign"
 	elseif category == "blocked" or s.blocked_by[id] ~= nil or waits then
@@ -273,14 +272,11 @@ end
 local REASON_CELLS = 16
 
 -- What a Focus row says on its right: what the issue waits on, else who has it, else what it is. nil for a plain one.
-local function reason_of(s, one, links)
+local function reason_of(s, one)
 	local value, role = nil, "dim"
 	local blocker = store.open_blockers(s, one.id)[1]
-	local link = links and links[one.id]
 	if blocker then
 		value, role = "← " .. blocker, "blocked"
-	elseif link then
-		value = "↗ " .. (link.gone and "gone" or link.label)
 	elseif one.assignee then
 		value = one.assignee
 	else
@@ -298,13 +294,13 @@ local function reason_of(s, one, links)
 end
 
 -- The Focus scope: each open issue once, under the heading of its section. A search unfolds every section.
-local function focus(s, ids, folds, links, searching)
+local function focus(s, ids, folds, searching)
 	local parts = {}
 	for _, key in ipairs(SECTIONS) do
 		parts[key] = {}
 	end
 	for _, id in ipairs(ids) do
-		table.insert(parts[M.section_of(s, id, links)], id)
+		table.insert(parts[M.section_of(s, id)], id)
 	end
 	local rows = {}
 	for _, key in ipairs(SECTIONS) do
@@ -321,7 +317,7 @@ local function focus(s, ids, folds, links, searching)
 			if not folded then
 				for _, id in ipairs(in_focus_order(s, part)) do
 					local row = issue_row(s.by_id[id])
-					row.reason = reason_of(s, row.issue, links)
+					row.reason = reason_of(s, row.issue)
 					rows[#rows + 1] = row
 				end
 			end
@@ -516,7 +512,7 @@ local function tree(s, ids, scope, folds, searching)
 	return rows
 end
 
--- opts = {scope, view, folds, query, links}. The second value is the ID that the query names, when it has a row.
+-- opts = {scope, view, folds, query}. The second value is the ID that the query names, when it has a row.
 function M.build(s, opts)
 	local scope, folds = opts.scope or "open", opts.folds or {}
 	local words = words_of(opts.query)
@@ -530,7 +526,7 @@ function M.build(s, opts)
 		end
 	end
 	if scope == "focus" then
-		return focus(s, ids, folds, opts.links, words ~= nil), jump
+		return focus(s, ids, folds, words ~= nil), jump
 	elseif opts.view == "list" then
 		return flat(s, ids), jump
 	end

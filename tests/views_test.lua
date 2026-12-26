@@ -433,27 +433,20 @@ local function test_focus_rules_edge_cases()
 		{ id = "wip", status = "in_progress", dependencies = { blocks("plain") } },
 		{ id = "taken", assignee = "sam" },
 		{ id = "epic", issue_type = "epic" },
-		{ id = "linked" },
-		{ id = "gone" },
 		{ id = "asked", status = "blocked", labels = { "human" } },
 		{ id = "humane", labels = { "humans" } },
-	}, ready("plain", "taken", "epic", "linked", "gone", "humane"), {})
-	local links =
-		{ linked = { block_id = "b1", label = "one" }, gone = { block_id = "b2", label = "two", gone = true } }
-	local function section(id, with)
-		return views.section_of(s, id, with)
+	}, ready("plain", "taken", "epic", "humane"), {})
+	local function section(id)
+		return views.section_of(s, id)
 	end
-	eq(section("plain", links), "#ready_to_assign")
-	eq(section("wip", links), "#blocked", "in progress, and waiting")
-	eq(section("taken", links), "#other_open", "ready, and somebody has it")
-	eq(section("epic", links), "#other_open", "a ready epic")
-	eq(section("linked", links), "#other_open", "a pane has it")
-	eq(section("gone", links), "#other_open", "a gone link is still a link")
-	eq(section("linked"), "#ready_to_assign", "no links yet")
-	eq(section("asked", links), "#needs_you", "the label comes first")
-	eq(section("humane", links), "#ready_to_assign", "the label `human`, exactly")
-	local under = parts(focus(s, { links = links }))
-	eq(under["#other_open"], "epic gone linked taken", "the builder takes the links")
+	eq(section("plain"), "#ready_to_assign")
+	eq(section("wip"), "#blocked", "in progress, and waiting")
+	eq(section("taken"), "#other_open", "ready, and somebody has it")
+	eq(section("epic"), "#other_open", "a ready epic")
+	eq(section("asked"), "#needs_you", "the label comes first")
+	eq(section("humane"), "#ready_to_assign", "the label `human`, exactly")
+	local under = parts(focus(s))
+	eq(under["#other_open"], "epic taken")
 	eq(under["#blocked"], "wip")
 
 	s = snapshot(
@@ -530,26 +523,6 @@ local function test_focus_reason_is_cut()
 	local value = reason_of(focus(s), "a")
 	eq(value, string.rep("n", 15) .. "…")
 	eq(rex.text.width(value), 16)
-end
-
-local function test_focus_reason_link_order()
-	local s = snapshot({
-		{ id = "a" },
-		{ id = "waits", assignee = "sam", dependencies = { blocks("a") } },
-		{ id = "linked", assignee = "sam" },
-		{ id = "gone", assignee = "sam" },
-	}, {}, {})
-	local link = { block_id = "b1", label = "one" }
-	local rows = focus(s, {
-		links = { waits = link, linked = link, gone = { block_id = "b2", label = "two", gone = true } },
-	})
-	eq(reason_of(rows, "waits"), "← a", "the blocker comes first")
-	local value, role = reason_of(rows, "linked")
-	eq(value, "↗ one", "a link beats the assignee")
-	eq(role, "dim")
-	value, role = reason_of(rows, "gone")
-	eq(value, "↗ gone")
-	eq(role, "dim")
 end
 
 local function test_focus_order()
@@ -695,7 +668,6 @@ test_focus_parent_with_closed_children_stays_put()
 test_focus_reason_column()
 test_focus_reason_parent_not_epic()
 test_focus_reason_is_cut()
-test_focus_reason_link_order()
 test_focus_order()
 test_focus_search_counts()
 test_focus_other_open_folds_past_20()
