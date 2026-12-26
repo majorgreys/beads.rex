@@ -684,7 +684,13 @@ function App:row()
 	return self.cache.rows[index_of(self, self.state.cursor) or 0]
 end
 
+-- The row to select when none is: the first with an issue, so that a new viewer is not on a heading.
 local function first_row(list)
+	for _, row in ipairs(list) do
+		if row.issue then
+			return row
+		end
+	end
 	return list[rows.move(list, 0, 1)]
 end
 
@@ -836,8 +842,17 @@ function App:select(key)
 	return true
 end
 
+-- The key of the heading that the row at `at` is under.
+local function heading_of(list, at)
+	for i = at, 1, -1 do
+		if list[i].kind == "section" then
+			return list[i].key
+		end
+	end
+end
+
 -- true folds the selected row, or goes to its parent when there is nothing to fold; false unfolds it, or goes to
--- its first child.
+-- its first child. In Focus an issue's parent is the heading of its section, and a heading's children are its rows.
 function App:fold(folded)
 	local state, list = self.state, self.cache.rows
 	local at = index_of(self, state.cursor)
@@ -859,27 +874,36 @@ function App:fold(folded)
 		return settle(self)
 	end
 	if folded then
+		if state.scope == "focus" and row.issue then
+			parent = heading_of(list, at)
+		end
 		go(self, index_of(self, parent))
-	elseif list[at + 1] and list[at + 1].depth > row.depth then
+	elseif list[at + 1] and (row.kind == "section" or list[at + 1].depth > row.depth) then
 		go(self, at + 1)
 	end
 end
 
--- Folds every parent when one is open, else unfolds them all.
+-- Folds every parent when one is open, else unfolds them all. In Focus it is the sections, those with no row too.
 function App:fold_all()
 	local state, cache = self.state, self.cache
 	local open = false
 	for _, row in ipairs(cache.rows) do
 		open = open or row.kind ~= "run" and row.folded == false
 	end
-	for key in pairs(state.folds) do
-		if key:sub(1, 1) == "#" then
-			-- The runs of closed issues go back to what they were.
-			state.folds[key] = nil
+	if state.scope == "focus" then
+		for _, key in ipairs(views.SECTIONS) do
+			state.folds[key] = open
 		end
-	end
-	for id in pairs(cache.store.children) do
-		state.folds[id] = open
+	else
+		for key in pairs(state.folds) do
+			if key:sub(1, 5) == "#run:" then
+				-- The runs of closed issues go back to what they were.
+				state.folds[key] = nil
+			end
+		end
+		for id in pairs(cache.store.children) do
+			state.folds[id] = open
+		end
 	end
 	self:rebuild(true)
 	settle(self)
@@ -913,7 +937,13 @@ function App:scope(name)
 		return nil, "unknown scope: " .. tostring(name)
 	end
 	state.scope = name
+	local was = state.cursor
 	self:rebuild(true)
+	-- The row in the place of one that this scope leaves out may be a heading: then as when none is selected.
+	local row = state.cursor ~= was and self:row()
+	if row and row.kind == "section" then
+		state.cursor = nil
+	end
 	settle(self)
 	-- The closed issues are not in the list that the other scopes read. A list that is being read counts as what
 	-- it was asked for; without one, the list that is loaded may hold more than the scope shows.
@@ -1037,7 +1067,7 @@ function App:detail(width)
 	)
 end
 
--- Enter on a row: its detail gets the focus. A run of closed issues unfolds instead.
+-- Enter on a row: its detail gets the focus. A run of closed issues unfolds instead, and a heading folds or unfolds.
 function App:open_detail()
 	local state = self.state
 	local row = self:row()
@@ -1045,6 +1075,8 @@ function App:open_detail()
 		return
 	elseif row.kind == "run" then
 		return self:fold(false)
+	elseif row.kind == "section" then
+		return self:fold(not row.folded)
 	end
 	local id = row.issue and row.issue.id
 	if not id then

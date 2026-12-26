@@ -229,13 +229,15 @@ function M.row(row, width, opts)
 		return out
 	end
 
-	if row.kind == "section" then
-		put(" ")
-		put((SECTIONS[row.key] or row.key) .. " · " .. row.count, "heading")
-		return done()
-	end
 	-- With the focus, the selected row has an edge: the band alone can be faint in some themes.
 	put(selection == "selected" and "▌" or " ", selection == "selected" and "edge" or nil)
+	if row.kind == "section" then
+		put((SECTIONS[row.key] or row.key) .. " · " .. row.count, "heading")
+		if row.folded then
+			put(" ▸", "dim")
+		end
+		return done()
+	end
 	if not opts.flat then
 		local fold = row.kind ~= "run" and row.folded ~= nil
 		put(fold and (row.folded and "▸ " or "▾ ") or "  ", "dim")

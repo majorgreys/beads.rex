@@ -192,6 +192,7 @@ end
 -- Focus
 
 local SECTIONS = { "#needs_you", "#in_progress", "#ready_to_assign", "#blocked", "#other_open" }
+M.SECTIONS = SECTIONS
 
 -- Other open starts folded when it holds more than this.
 local OTHER_OPEN_SHOWN = 20

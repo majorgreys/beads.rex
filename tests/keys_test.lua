@@ -242,6 +242,16 @@ local function test_bound_reopen_asks_first()
 	eq(#app.calls, 0)
 end
 
+-- A heading has no issue, and folds all the same.
+local function test_fold_keys_on_a_heading()
+	local app = fake({ none = true, row = { kind = "section" } })
+	eq(press(app, "h", "h"), true)
+	eq(last(app), "fold true")
+	eq(press(app, "l", "l"), true)
+	eq(last(app), "fold false")
+	eq(app.said, nil)
+end
+
 local function test_method_only_commands_take_no_keys()
 	local km, errors = keymap.build({ select = "o", scope = { "S" } })
 	eq(#errors, 2)
@@ -714,6 +724,7 @@ test_table_matches_spec()
 test_list_and_detail_keys_call_the_app()
 test_reopen_asks_first()
 test_bound_reopen_asks_first()
+test_fold_keys_on_a_heading()
 test_method_only_commands_take_no_keys()
 test_rebind_and_errors()
 test_letter_same_meaning_everywhere()

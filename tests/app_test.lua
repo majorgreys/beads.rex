@@ -2,6 +2,7 @@ package.path = "lua/?.lua;lua/?/init.lua;tests/?.lua;" .. package.path
 local F = require("fake_rex")
 F.install()
 local App = require("beads.app")
+local rows = require("beads.rows")
 
 local function eq(got, want, what)
 	assert(got == want, (what or "") .. ": got " .. tostring(got) .. ", want " .. tostring(want))
@@ -1490,6 +1491,174 @@ function tests.test_surface_of_the_key_table()
 	F.install()
 	setup({ settings = { keys = { nope = "x" } } })
 	eq(F.logs[1], "warn: beads.rex: keys.nope: unknown command")
+end
+
+-- Focus. Its rows with the fixtures: #in_progress, demo-e1.2, #ready_to_assign, five issues, #blocked, two, and
+-- #other_open with six.
+local function focused(opts)
+	opts = opts or {}
+	opts.settings = { scope = "focus" }
+	local t = setup(opts)
+	return t, t:load()
+end
+
+local function press(app, key)
+	F.advance(1)
+	return app:key({ key = key, text = #key == 1 and key or nil })
+end
+
+local SECTION_KEYS = { "#needs_you", "#in_progress", "#ready_to_assign", "#blocked", "#other_open" }
+
+local function folds_of(app)
+	local out = {}
+	for i, key in ipairs(SECTION_KEYS) do
+		out[i] = tostring(app.state.folds[key])
+	end
+	return table.concat(out, " ")
+end
+
+function tests.test_first_cursor_skips_headings()
+	local _, app = focused()
+	eq(app.cache.rows[1].key, "#in_progress")
+	eq(app.state.cursor, "demo-e1.2")
+	eq(app.state.list_top, "#in_progress", "the heading is in view")
+end
+
+function tests.test_scope_change_lands_on_an_issue()
+	local t = setup()
+	local app = t:load()
+	app:scope("all")
+	t:answer("list", REPLY.list_all)
+	t:answer("ready")
+	t:answer("blocked")
+	app:scope("closed")
+	app:toggle_view()
+	app:edge("first")
+	assert(app:closed(app:row().issue), "on a closed issue")
+	-- The row in its place is a heading.
+	press(app, "1")
+	eq(app.state.cursor, "demo-e1.2")
+end
+
+function tests.test_g_goes_to_the_first_heading()
+	local _, app = focused()
+	press(app, "g")
+	eq(app.state.cursor, "#in_progress")
+end
+
+function tests.test_a_on_a_heading_says_nothing_selected()
+	local t, app = focused()
+	press(app, "g")
+	for _, key in ipairs({ "a", "s", "x", "y" }) do
+		app.cache.toast = nil
+		press(app, key)
+		eq(t:toast(), "nothing selected", key)
+	end
+	eq(t:argvs("update"), "")
+	eq(app:overlay(), nil)
+	press(app, ".")
+	eq(app:overlay().kind, "picker", "the actions, as with nothing selected")
+	press(app, "esc")
+	press(app, "n")
+	eq(app:overlay().kind, "create")
+end
+
+function tests.test_h_goes_to_the_heading_then_folds()
+	local _, app = focused()
+	app:select("demo-e1.4")
+	press(app, "h")
+	eq(app.state.cursor, "#ready_to_assign")
+	eq(app.state.folds["#ready_to_assign"], nil, "not folded yet")
+	press(app, "h")
+	eq(app.state.folds["#ready_to_assign"], true)
+	eq(app.state.cursor, "#ready_to_assign")
+	eq(keys_of(app.cache.rows):find("demo-e1.4", 1, true), nil)
+	press(app, "h")
+	eq(app.state.folds["#ready_to_assign"], true, "h on a folded heading does nothing")
+	eq(app.state.cursor, "#ready_to_assign")
+	press(app, "l")
+	eq(app.state.folds["#ready_to_assign"], false)
+	eq(app.state.cursor, "#ready_to_assign")
+	press(app, "l")
+	eq(app.state.cursor, "demo-d1", "l goes to the section's first row")
+end
+
+function tests.test_enter_on_a_heading_toggles()
+	local t, app = focused()
+	press(app, "g")
+	press(app, "enter")
+	eq(app.state.folds["#in_progress"], true)
+	eq(app.state.focus, "list")
+	eq(app.state.cursor, "#in_progress")
+	press(app, "enter")
+	eq(app.state.folds["#in_progress"], false)
+	eq(app.state.focus, "list")
+	eq(table.concat(t.block.events, " "):find("opened", 1, true), nil, "no detail opens")
+end
+
+function tests.test_folded_other_open_opens_from_the_keyboard()
+	local list = { { id = "demo-a", title = "Doing", status = "in_progress", priority = 1, issue_type = "task" } }
+	for i = 1, 25 do
+		list[#list + 1] = { id = "demo-o" .. i, title = "Other", status = "open", priority = 2, issue_type = "task" }
+	end
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t.app
+	app:start()
+	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+		t:answer(command)
+	end
+	t:answer("list", rex.json.encode(list))
+	t:answer("ready", "[]")
+	t:answer("blocked", "[]")
+	eq(app.state.cursor, "demo-a")
+	eq(#app.cache.rows, 3, "Other open is folded")
+	press(app, "j")
+	eq(app.state.cursor, "#other_open")
+	press(app, "l")
+	eq(#app.cache.rows, 3 + 25)
+	eq(app.state.cursor, "#other_open")
+end
+
+function tests.test_fold_all_in_focus()
+	local _, app = focused()
+	app.state.folds["demo-e1"] = true
+	press(app, "g")
+	press(app, "Z")
+	eq(folds_of(app), "true true true true true", "all five, with no Needs you on screen")
+	eq(app.state.folds["demo-e1"], true)
+	eq(#app.cache.rows, 4)
+	press(app, "Z")
+	eq(folds_of(app), "false false false false false")
+	eq(app.state.folds["demo-e1"], true)
+	-- One unfolded section is enough to fold them all.
+	press(app, "h")
+	press(app, "Z")
+	eq(folds_of(app), "true true true true true")
+end
+
+function tests.test_fold_all_elsewhere_keeps_section_folds()
+	local _, app = focused()
+	app:select("#blocked")
+	press(app, "h")
+	app:scope("open")
+	app.state.folds["#run:demo-e1:demo-e1.1"] = false
+	press(app, "Z")
+	eq(folds_of(app), "nil nil nil true nil")
+	eq(app.state.folds["#run:demo-e1:demo-e1.1"], nil, "a run of closed issues is folded again")
+	eq(app.state.folds["demo-e1"], true)
+	app:scope("focus")
+	eq(app.cache.rows[rows.find(app.cache.rows, "#blocked")].folded, true)
+end
+
+function tests.test_project_change_forgets_section_folds()
+	local t, app = focused()
+	press(app, "g")
+	press(app, "h")
+	eq(app.state.folds["#in_progress"], true)
+	F.install()
+	local again = setup({ state = t.block.state, options = { dir = "/work/barn" } })
+	again.app:start()
+	eq(again.app.state.folds["#in_progress"], nil)
 end
 
 local names = {}

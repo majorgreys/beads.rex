@@ -319,6 +319,29 @@ local function test_odd_characters_fill_the_row()
 	end
 end
 
+local function test_section_headings()
+	local s = loaded("list_open")
+	local row = { kind = "section", key = "#other_open", count = 25, depth = 0, selectable = true, folded = true }
+	local function drawn(opts)
+		opts.store, opts.flat = s, true
+		return paint.row(row, 30, opts)
+	end
+	eq(text_of(drawn({})), pad(" Other open · 25 ▸", 30))
+	eq(look_of(drawn({}), "▸"), "dim")
+	row.folded = false
+	eq(text_of(drawn({})), pad(" Other open · 25", 30))
+	eq(look_of(drawn({}), "Other open"), "bold")
+
+	local focused = drawn({ selected = true, focused = true })
+	eq(text_of(focused), pad("▌Other open · 25", 30))
+	eq(look_of(focused, "▌"), "bg:#e8eef8/#283040 bold fg:4")
+	local unfocused = drawn({ selected = true, focused = false })
+	eq(text_of(unfocused), pad(" Other open · 25", 30))
+	for _, span in ipairs(unfocused) do
+		eq(span.look.bg, "bg:#f2f2f2/#262626", span.text)
+	end
+end
+
 test_roles_are_palette_colours()
 test_row_columns()
 test_columns_drop_by_width()
@@ -327,4 +350,5 @@ test_colours_and_selection()
 test_badge()
 test_line_styles()
 test_odd_characters_fill_the_row()
+test_section_headings()
 print("paint ok")

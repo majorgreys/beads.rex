@@ -231,6 +231,7 @@ local function test_focus_scope_sections()
 	eq(app.state.folds["#in_progress"], true)
 	_, screen = t:screen(72, 20)
 	has(line(screen, 3), "In progress · 1")
+	has(line(screen, 3), "▌In progress · 1 ▸")
 	has(line(screen, 4), "Ready to assign · 5")
 	for _, key in ipairs({ "enter", "a", "s", "x", "y", "tab", "l" }) do
 		require("beads.keys").dispatch(app, { key = key, text = #key == 1 and key or nil })

@@ -292,6 +292,34 @@ local function test_tap_fold_mark()
 	eq(app:focus(), "detail")
 end
 
+local function test_tap_on_a_heading_toggles()
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	t.width, t.height = WIDTH, HEIGHT
+	t:draw()
+	local y = line_of(app, "#in_progress")
+	-- One tap on a heading that was not selected, anywhere on its line.
+	t:tap(20, y)
+	eq(app.state.cursor, "#in_progress")
+	eq(app.state.folds["#in_progress"], true)
+	eq(app:focus(), "list")
+	t:tap(2, y)
+	eq(app.state.folds["#in_progress"], false)
+	eq(app:focus(), "list")
+	eq(app.cache.hits.list[y + 1], "demo-e1.2")
+	-- An issue of Focus still selects, then opens.
+	t:tap(2, y + 1)
+	eq(app.state.cursor, "demo-e1.2")
+	eq(app:focus(), "list")
+	t:tap(2, y + 1)
+	eq(app:focus(), "detail")
+	-- From the detail too.
+	t:tap(20, y)
+	eq(app.state.folds["#in_progress"], true)
+	eq(app:focus(), "list")
+end
+
 local function test_tap_keeps_the_row_under_the_pointer()
 	local t, app = start(104, 10)
 	-- The last line of the list: a key would scroll it up to keep two rows below the cursor.
@@ -757,4 +785,5 @@ test_tap_view_word()
 test_wheeled_view_survives_a_poll()
 test_tap_fold_mark_of_a_nested_parent()
 test_tap_view_toggle_in_the_actions_menu()
+test_tap_on_a_heading_toggles()
 print("mouse ok")
