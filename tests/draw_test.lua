@@ -276,6 +276,40 @@ local function test_blocker_hint_in_the_footer()
 	hasnt(line(screen, 24), "blocker")
 end
 
+-- On a heading ↩ folds, and there is no issue to do anything to.
+local function heading_footer(folded)
+	F.clock(0)
+	local t = setup({ settings = { scope = "focus" } })
+	local app = t:load()
+	F.advance(4)
+	app:edge("first")
+	eq(app.state.cursor, "#in_progress")
+	if folded then
+		app:fold(true)
+	end
+	local _, screen = t:screen(80, 24)
+	return line(screen, 24), t, app
+end
+
+local function test_footer_on_an_unfolded_heading()
+	local footer, t, app = heading_footer(false)
+	eq(footer, " ↩ fold · / search · n new · ? help" .. string.rep(" ", 33) .. "fresh · 4 s")
+	-- The narrow footer has no menu there either, and a wide one says the same of ↩.
+	local _, screen = t:screen(48, 24)
+	eq(line(screen, 24), " ↩ fold · / find · n new · ? help")
+	_, screen = t:screen(104, 24)
+	has(line(screen, 24), " ↩ fold · / search · n new · ? help ")
+	-- Back on an issue, the footer is the issue's again.
+	app:move(1)
+	_, screen = t:screen(80, 24)
+	has(line(screen, 24), " ↩ open · / search · ")
+end
+
+local function test_footer_on_a_folded_heading()
+	local footer = heading_footer(true)
+	eq(footer, " ↩ unfold · / search · n new · ? help" .. string.rep(" ", 31) .. "fresh · 4 s")
+end
+
 local OLD = '{"data":{"version":"1.3.0"},"schema_version":1}'
 
 -- demo-h1 asks for somebody, so that every section is there.
@@ -1168,6 +1202,8 @@ test_focus_scope_sections()
 test_golden_focus_sizes()
 test_header_counts_in_focus()
 test_blocker_hint_in_the_footer()
+test_footer_on_an_unfolded_heading()
+test_footer_on_a_folded_heading()
 test_error_screens()
 test_no_project()
 test_first_frame()

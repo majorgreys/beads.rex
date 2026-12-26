@@ -98,6 +98,9 @@ local function fake(state)
 	function app:narrow()
 		return self.state.narrow == true
 	end
+	function app:heading()
+		return self.state.heading
+	end
 	function app:waits()
 		return self.state.waits == true
 	end
@@ -492,6 +495,15 @@ local function test_blocker_hint_only_when_blocked()
 	eq(hint(app, "list", "blocker"), nil)
 end
 
+local function test_hints_on_a_heading()
+	local app = fake({ wide = true, none = true, heading = { folded = false } })
+	eq(hint_names(app, "list"), "open search new help")
+	eq(hint(app, "list", "open").label, "fold")
+	app.state.heading.folded, app.state.narrow = true, true
+	eq(hint(app, "list", "open").label, "unfold")
+	eq(hint_names(app, "list"), "open search new help")
+end
+
 local function test_hints()
 	local app = fake({ wide = true })
 	eq(hint_names(app, "list"), "open search claim set_status set_priority close new help")
@@ -751,6 +763,7 @@ test_repeat_guard()
 test_overlay_takes_every_key()
 test_esc_ladder()
 test_blocker_hint_only_when_blocked()
+test_hints_on_a_heading()
 test_hints()
 test_hidden_commands()
 test_shift_slash_is_help()

@@ -684,6 +684,12 @@ function App:row()
 	return self.cache.rows[index_of(self, self.state.cursor) or 0]
 end
 
+-- The heading of a Focus section, when the list has the focus and the cursor is on one.
+function App:heading()
+	local row = self.state.focus == "list" and self:row()
+	return row and row.kind == "section" and row or nil
+end
+
 -- The row to select when none is: the first with an issue, so that a new viewer is not on a heading.
 local function first_row(list)
 	for _, row in ipairs(list) do

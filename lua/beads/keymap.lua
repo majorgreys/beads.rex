@@ -172,6 +172,10 @@ local COMMANDS = {
 		"list",
 		call("open_detail"),
 		hint = function(app)
+			local heading = app:heading()
+			if heading then
+				return heading.folded and "unfold" or "fold"
+			end
 			return app:wide() and "detail" or "open"
 		end,
 		prio = 2,
@@ -316,6 +320,7 @@ local COMMANDS = {
 		new,
 		hint = "new",
 		prio = 9,
+		on_heading = true, -- a new issue needs no issue to be made
 		method_keys = { "ctrl+n" },
 		args = { title = "string?", type = "string?", priority = "number?", parent = "string?" },
 	},
@@ -452,6 +457,10 @@ local function hint_of(command, app, context)
 	local here = command.context == context
 		or context ~= "overlay" and (command.context == "issue" or command.context == "any")
 	if not (here and command.hint and command.keys[1]) then
+		return
+	end
+	-- A heading is no issue, so what is about one is not offered there.
+	if command.context == "issue" and not command.on_heading and context == "list" and app:heading() then
 		return
 	end
 	if command.valid and not command.valid(app) or command.hint_when and not command.hint_when(app, context) then
