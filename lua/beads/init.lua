@@ -35,6 +35,14 @@ local FRAME_COLUMNS = 6
 
 local said_extension = false
 
+-- This file's chunk name: its path, when a plugin manager loads it from a checkout of its own.
+local SOURCE = debug.getinfo(1, "S").source
+
+-- The folder that holds beads/, from a chunk name, or nil for a relative one: the config root is on package.path.
+function M.lua_root(source)
+	return (source:gsub("^@", "")):match("^(/.*/)beads/init%.lua$")
+end
+
 local function warn(message)
 	rex.log("warn", "beads.rex: " .. message)
 end
@@ -194,7 +202,14 @@ function M.setup(opts)
 	end
 
 	if rex.plugin then
+		-- Rex looks MODULE up in package.path. A plugin manager may load this file with a loader of its own and leave
+		-- the folder off it, as clutch.rex does, so it is on it while Rex looks, after the user's own paths.
+		local root, path = M.lua_root(SOURCE), package.path
+		if root then
+			package.path = path .. ";" .. root .. "?.lua;" .. root .. "?/init.lua"
+		end
 		declare(rex.plugin, { name = PLUGIN, module = MODULE, settings = chosen })
+		package.path = path
 	else
 		rex.log("warn", NEEDS_PLUGINS)
 	end
