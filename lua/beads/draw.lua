@@ -9,7 +9,7 @@
 --   hits.panes = { list = { x1, x2, y1, y2 }, detail = … } for the panes that are drawn
 --   hits.fold = { x1, x2 }, the columns of the fold marks, in a list that has them
 --   hits.foot = the line of the footer
---   hits.peeks = the list is all there is, so the peek line may take its last row
+--   hits.peeks = the list is all there is and no peek line is drawn yet, so one may take its last row
 --   hits.overlay = overlays.lua's, while a picker or the form for a new issue is drawn
 
 local markdown = require("beads.markdown")
@@ -601,9 +601,9 @@ function M.draw(app, frame)
 		elseif view.mode == "detail" then
 			draw_detail(view, body, 0, 2)
 		else
+			local peek = body.height > 1 and peek_line(view)
 			-- A press on the list's last row may bring this line over it: mouse.lua has to know.
-			hits.peeks = body.height > 1
-			local peek = hits.peeks and peek_line(view)
+			hits.peeks = body.height > 1 and not peek
 			local list = body
 			if peek then
 				local last

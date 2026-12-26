@@ -366,6 +366,45 @@ local function test_peek_line_keeps_the_row_on_screen()
 	has(screen, "▌○ ")
 end
 
+-- With the line already there, a press on another blocked row or on the selected one must not move the list.
+local function test_press_on_the_last_row_under_a_peek_line()
+	-- demo-w0z selected, so the line is shown, and the list wheeled back to its top.
+	local function at_top(height)
+		local t, app = focused_on("demo-w0z")
+		t:screen(50, height)
+		for _ = 1, 20 do
+			app:mouse({ kind = "wheel", dy = -1, x = 10, y = 5 })
+			t:screen(50, height)
+		end
+		eq(app.cache.hits.list[3], "#in_progress")
+		return t, app
+	end
+	local function press_at(app, y)
+		app:mouse({ kind = "press", button = "left", x = 10, y = y })
+	end
+
+	local t, app = at_top(16)
+	local y = app.cache.hits.panes.list.y2
+	eq(app.cache.hits.list[y], "demo-e1.3", "another blocked row is the last one")
+	press_at(app, y)
+	eq(app.state.cursor, "demo-e1.3")
+	local _, screen = t:screen(50, 16)
+	eq(line(screen, 14), " demo-e1.3  waits on demo-e1.2")
+	eq(app.cache.hits.list[y], "demo-e1.3", "it stays under the pointer")
+	press_at(app, y)
+	eq(app:focus(), "detail")
+	eq(app.state.detail.id, "demo-e1.3")
+
+	t, app = at_top(15)
+	y = app.cache.hits.panes.list.y2
+	eq(app.cache.hits.list[y], "demo-w0z", "the selected row is the last one")
+	press_at(app, y)
+	eq(app:focus(), "detail")
+	app:leave_detail()
+	t:screen(50, 15)
+	eq(app.cache.hits.list[y], "demo-w0z", "the list is where it was")
+end
+
 local function test_peek_line_fork()
 	local blocked = assert(rex.json.decode(fixture("blocked")))
 	for _, row in ipairs(blocked) do
@@ -1278,6 +1317,7 @@ test_footer_on_an_unfolded_heading()
 test_footer_on_a_folded_heading()
 test_peek_line()
 test_peek_line_keeps_the_row_on_screen()
+test_press_on_the_last_row_under_a_peek_line()
 test_peek_line_fork()
 test_error_screens()
 test_no_project()
