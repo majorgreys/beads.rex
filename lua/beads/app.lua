@@ -34,7 +34,7 @@ local LIST_HEIGHT, DETAIL_HEIGHT, DETAIL_WIDTH = 20, 10, 60 -- until the painter
 local WIDE, NARROW = 100, 60
 local STACK_FROM = 24 -- lines, as in draw.lua: below this a wide block has the detail beside the list
 
-local SCOPES = { ready = true, open = true, all = true, closed = true }
+local SCOPES = { focus = true, open = true, all = true, closed = true }
 local LISTS_ALL = { all = true, closed = true } -- the scopes that need `bd list --all`
 local VIEWS = { tree = true, list = true }
 local LAYOUTS = { side = true, below = true }
@@ -64,7 +64,7 @@ function App.of(block, deps)
 	local state, cache = block.state, block.cache
 	local is_new = state.v == nil
 	state.v = 1
-	state.scope = state.scope or settings.scope or "open"
+	state.scope = views.scope_name(state.scope) or views.scope_name(settings.scope) or "focus"
 	state.view = state.view or settings.view or "tree"
 	state.layout = state.layout or settings.layout or "side"
 	state.query = state.query or ""
@@ -276,7 +276,7 @@ function App:start(opts)
 	self.opts = opts or self.block.options or {}
 	-- The options are for the block's first run; after that the saved state wins.
 	if self.is_new then
-		state.scope = SCOPES[self.opts.scope] and self.opts.scope or state.scope
+		state.scope = views.scope_name(self.opts.scope) or state.scope
 		state.view = VIEWS[self.opts.view] and self.opts.view or state.view
 		state.layout = LAYOUTS[self.opts.layout] and self.opts.layout or state.layout
 		cache.want = issue.valid_id(self.opts.select) and self.opts.select or nil

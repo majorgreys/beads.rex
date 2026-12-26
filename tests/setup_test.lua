@@ -72,6 +72,7 @@ end
 install()
 local tasks = require("beads")
 local settings = require("beads.settings")
+local keymap = require("beads.keymap")
 
 local function eq(got, want, what)
 	if got ~= want then
@@ -116,7 +117,7 @@ function tests.test_defaults()
 	eq(s.bd, "bd")
 	eq(next(s.projects), nil)
 	eq(s.default_project, nil)
-	eq(s.scope, "open")
+	eq(s.scope, "focus")
 	eq(s.view, "tree")
 	eq(s.poll.focused, 5)
 	eq(s.poll.unfocused, 15)
@@ -150,7 +151,7 @@ function tests.test_good_options_are_kept()
 	eq(s.projects.shed.dir, "/work/shed")
 	eq(s.projects.boat.beads_dir, "/home/sam/boat/.beads", "~ is the home folder")
 	eq(s.default_project, "shed")
-	eq(s.scope, "ready")
+	eq(s.scope, "focus", "the old name of Focus")
 	eq(s.view, "list")
 	eq(s.poll.focused, 2)
 	eq(s.poll.unfocused, 15, "the rest of poll keeps its defaults")
@@ -182,7 +183,7 @@ function tests.test_setup_validates()
 		{ { projects = { shed = { dir = "work/shed" } } }, "projects.shed.dir: want an absolute path, not work/shed" },
 		{ { projects = { shed = { dir = "/w", nope = 1 } } }, 'projects.shed has no option "nope"' },
 		{ { default_project = "boat" }, 'default_project: no project named "boat" in projects' },
-		{ { scope = "mine" }, 'scope: want "ready", "open", "all" or "closed", not mine', "scope", "open" },
+		{ { scope = "nope" }, 'scope: want "focus", "open", "all" or "closed", not nope', "scope", "focus" },
 		{ { view = "board" }, 'view: want "tree" or "list", not board', "view", "tree" },
 		{ { layout = "top" }, 'layout: want "side" or "below", not top', "layout", "side" },
 		{ { poll = 5 }, "poll: want false or a table of focused, unfocused and idle seconds, not 5" },
@@ -226,12 +227,18 @@ function tests.test_setup_validates()
 	eq(settings.validate({ default_project = "boat" }).default_project, nil)
 	eq(settings.validate({ popup = { size = { width = 120 } } }).popup.size.width, 0.85)
 	eq(settings.validate({ keys = "x" }).keys.claim, nil, "keys that are no table are left out")
+	-- The first scope under its old name, in the keys too.
+	local old, none = settings.validate({ scope = "ready", keys = { scope_ready = "9" } })
+	eq(table.concat(none, " | "), "")
+	eq(old.scope, "focus")
+	eq(keymap.build(old.keys):lookup("list", "9").name, "scope_focus")
+	eq(settings.validate({ scope = "focus" }).scope, "focus")
 
 	-- setup says each one in the log and goes on: the config is not stopped by a bad option.
 	setup({ bd = "bin/bd", scope = "mine", keys = { nope = "x" } })
 	eq(#logs, 3)
 	eq(logs[1], 'warn: beads.rex: bd: want a binary name or an absolute path, not the relative path "bin/bd"')
-	eq(logs[2], 'warn: beads.rex: scope: want "ready", "open", "all" or "closed", not mine')
+	eq(logs[2], 'warn: beads.rex: scope: want "focus", "open", "all" or "closed", not mine')
 	eq(logs[3], "warn: beads.rex: keys.nope: unknown command")
 	eq(#plugins, 1, "the plugin is declared all the same")
 	eq(plugins[1].settings.bd, "bd")
@@ -250,7 +257,7 @@ function tests.test_setup_declares_the_plugin()
 	eq(plugins[1].settings.bd, "/opt/bd")
 	eq(plugins[1].settings.poll, false)
 	eq(plugins[1].settings.show_on_rest, true)
-	eq(plugins[1].settings.scope, "open")
+	eq(plugins[1].settings.scope, "focus")
 	local action = actions.beads
 	-- Rex refuses any other name: `action name "beads.rex" must match [a-z0-9_]+` (preview.4).
 	assert(action.name:find("^[a-z0-9_]+$"), action.name)

@@ -172,7 +172,7 @@ local function test_list_and_detail_keys_call_the_app()
 		{ "right", "fold false" },
 		{ "Z", "fold_all" },
 		{ "t", "toggle_view" },
-		{ "1", "scope ready" },
+		{ "1", "scope focus" },
 		{ "2", "scope open" },
 		{ "3", "scope all" },
 		{ "4", "scope closed" },
@@ -262,6 +262,17 @@ local function test_rebind_and_errors()
 	app.keymap = km
 	press(app, "c", "c")
 	eq(last(app), "write claim {id=demo-1}")
+
+	-- The first scope's command under the name it had.
+	km, errors = keymap.build({ scope_ready = "9" })
+	eq(#errors, 0, errors[1])
+	eq(km:lookup("list", "9").name, "scope_focus")
+	eq(km:lookup("list", "1"), nil)
+	eq(km.named.scope_ready, nil)
+	km, errors = keymap.build({ scope_ready = "9", scope_focus = "8" })
+	eq(#errors, 0, errors[1])
+	eq(km:lookup("list", "8").name, "scope_focus", "its own name goes first")
+	eq(km:lookup("list", "9"), nil)
 
 	km, errors = keymap.build({ nonesuch = "z", close = "a" })
 	eq(#errors, 2)
@@ -668,6 +679,10 @@ local function test_run_as_method()
 	eq(result, nil)
 	eq(why, "no such issue: demo-9")
 	eq(select(3, run("scope", { name = "mine" })), "unknown scope: mine")
+	eq(run("scope", { name = "focus" }), "scope focus")
+	eq(run("scope", { name = "ready" }), "scope focus", "the old name")
+	eq(run("scope_focus"), "scope focus")
+	eq(select(3, run("scope_ready")), "unknown command: scope_ready")
 	eq(select(3, run("nonesuch")), "unknown command: nonesuch")
 	eq(select(3, run("accept")), "not available here")
 	eq(select(3, run("back")), "not available here")

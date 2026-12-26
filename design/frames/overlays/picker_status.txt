@@ -1,4 +1,4 @@
- beads  demo     Ready ▏Open▕ All  Closed          1 in progress · 6 ready · 2 blocked · 14 open   tree
+ beads  demo     Focus ▏Open▕ All  Closed          1 in progress · 6 ready · 2 blocked · 14 open   tree
 ────────────────────────────────────────────────────┬───────────────────────────────────────────────────
  ▾ ● demo-e1    Build the garden shed   epic     P1 │ ○ open · feature · P1                    demo-w0z
    ├ ◐ .2       Pour the slab                    P1 │ Choose the door

@@ -5,19 +5,20 @@ local store = require("beads.store")
 
 local M = {}
 
+local SCOPES = { focus = true, open = true, all = true, closed = true }
+
+-- The scope that a setting, an option, a saved state or a method call names, or nil. Focus was "ready" once: this
+-- is the one place that knows.
+function M.scope_name(value)
+	if value == "ready" then
+		return "focus"
+	end
+	return SCOPES[value] and value or nil
+end
+
 local function closed(s, id)
 	local one = s.by_id[id]
 	return one ~= nil and store.category(s, one.status) == "closed"
-end
-
--- In progress, or in bd's ready set.
-local function active(s, id)
-	local one = s.by_id[id]
-	if not one then
-		return false
-	end
-	local category = store.category(s, one.status)
-	return category == "in_progress" or category ~= "closed" and s.ready[id] == true
 end
 
 -- Every ID below `id`, each once, from an index of children.
@@ -59,8 +60,6 @@ local function in_scope(s, scope, id)
 		return true
 	elseif scope == "closed" then
 		return closed(s, id)
-	elseif scope == "ready" then
-		return active(s, id)
 	end
 	return not closed(s, id)
 end
@@ -168,24 +167,6 @@ local function flat(s, ids)
 	local rows = {}
 	for _, id in ipairs(sorted(s, ids, s.by_id)) do
 		rows[#rows + 1] = issue_row(s.by_id[id])
-	end
-	return rows
-end
-
--- The Ready scope: what is in progress, then what is ready, each under its own line.
-local function sections(s, ids)
-	local parts = { { key = "#in_progress", ids = {} }, { key = "#ready", ids = {} } }
-	for _, id in ipairs(ids) do
-		table.insert(parts[rank(s, s.by_id[id]) == 1 and 1 or 2].ids, id)
-	end
-	local rows = {}
-	for _, part in ipairs(parts) do
-		if #part.ids > 0 then
-			rows[#rows + 1] = { kind = "section", key = part.key, count = #part.ids, depth = 0, selectable = false }
-			for _, row in ipairs(flat(s, part.ids)) do
-				rows[#rows + 1] = row
-			end
-		end
 	end
 	return rows
 end
@@ -519,8 +500,6 @@ function M.build(s, opts)
 	end
 	if scope == "focus" then
 		return focus(s, ids, folds, opts.links, words ~= nil), jump
-	elseif scope == "ready" then
-		return sections(s, ids), jump
 	elseif opts.view == "list" then
 		return flat(s, ids), jump
 	end

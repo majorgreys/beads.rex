@@ -105,6 +105,8 @@ local function setup(opts)
 	end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	if settings.show_on_rest == nil then
 		settings.show_on_rest = false
 	end
@@ -1266,16 +1268,44 @@ function tests.test_scopes_and_the_closed()
 	app:toggle_closed()
 	eq(app.state.scope, "all")
 	eq(t:argvs(), "", "the list that is loaded has them")
-	-- Ready has its sections, which cannot be selected.
-	app:scope("ready")
+	-- Focus has its sections, and a heading can be selected.
+	app:scope("focus")
 	eq(app.cache.rows[1].key, "#in_progress")
-	eq(app.state.cursor, "demo-e1", "still there in Ready")
+	eq(app.state.cursor, "demo-e1", "still there in Focus")
 	app:edge("first")
-	eq(app.state.cursor, "demo-e1.2", "the first row that is an issue")
+	eq(app.state.cursor, "#in_progress", "the first heading")
 	app:toggle_closed()
 	app:toggle_closed()
-	eq(app.state.scope, "ready", "C goes back to where it came from")
+	eq(app.state.scope, "focus", "C goes back to where it came from")
 	eq(app:scope("nope"), nil)
+	-- The old name is read at the doors, and this is none of them.
+	local result, why = app:scope("ready")
+	eq(result, nil)
+	eq(why, "unknown scope: ready")
+	eq(app.state.scope, "focus")
+end
+
+-- The one test that gives no scope: the harness opens on Open.
+function tests.test_default_scope_is_focus()
+	local block = F.block("b9")
+	block.state, block.cache, block.focused = {}, {}, true
+	local app = App.of(block, { settings = {}, runner = function() end })
+	eq(app.state.scope, "focus")
+end
+
+function tests.test_saved_ready_scope_opens_on_focus()
+	local t = setup({ state = { v = 1, scope = "ready" } })
+	local app = t:load()
+	eq(app.state.scope, "focus")
+	eq(app.cache.rows[1].kind, "section")
+	eq(t:toast(), nil, "nothing is said of the old name")
+	-- The option, on a first run.
+	t = setup({ options = { dir = "/work/demo", scope = "ready" } })
+	eq(t:load().state.scope, "focus")
+	t = setup({ options = { dir = "/work/demo", scope = "focus" }, settings = { scope = "all" } })
+	eq(t.app.state.scope, "all")
+	t.app:start()
+	eq(t.app.state.scope, "focus")
 end
 
 function tests.test_keys_reach_the_app()

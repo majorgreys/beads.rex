@@ -1,4 +1,4 @@
- beads  demo   Ready ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
+ beads  demo   Focus ▏Open▕ All  Closed   1 doing · 6 ready · 2 blocked
 ────────────────────────────────────────────────────────────────────────
 ▌▾ ● demo-e1    Build the garden shed                       epic     P1
    ├ ◐ .2       Pour the slab                                        P1

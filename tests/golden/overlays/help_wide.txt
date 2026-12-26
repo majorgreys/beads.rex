@@ -13,7 +13,7 @@
  p            Set the priority                      l →          Unfold, or go to the first child
  X            Close, or reopen                      Z            Fold or unfold all
  n ctrl+n     New issue                             t            Tree or list
- y            Copy the ID                           1            Ready
+ y            Copy the ID                           1            Focus
  .            Actions                               2            Open
                                                     3            All
  Detail                                             4            Closed

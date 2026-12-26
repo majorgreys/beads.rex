@@ -45,6 +45,8 @@ local function setup(opts)
 	function block.close() end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	if settings.show_on_rest == nil then
 		settings.show_on_rest = false
 	end
@@ -305,20 +307,20 @@ end
 
 local function test_tap_scope()
 	local t, app = start()
-	local hit = header(app, "ready")
+	local hit = header(app, "focus")
 	t:tap(hit.x1, 1)
-	eq(app.state.scope, "ready")
+	eq(app.state.scope, "focus")
 	t:tap(header(app, "open").x2, 1)
 	eq(app.state.scope, "open")
 	-- From the detail, a tap on the list's header goes back to the list.
 	app:open_detail()
 	t:draw()
-	t:tap(header(app, "ready").x1, 1)
-	eq(app.state.scope, "ready")
+	t:tap(header(app, "focus").x1, 1)
+	eq(app.state.scope, "focus")
 	eq(app:focus(), "list")
 	-- Beside the names there is nothing.
 	t:tap(1, 1)
-	eq(app.state.scope, "ready")
+	eq(app.state.scope, "focus")
 end
 
 local function test_tap_back()

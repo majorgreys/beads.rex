@@ -3,6 +3,7 @@
 -- Data only, so that it can cross from the config to the plugin.
 
 local keymap = require("beads.keymap")
+local views = require("beads.views")
 
 local M = {}
 
@@ -26,7 +27,7 @@ local function defaults()
 	return {
 		bd = "bd",
 		projects = {},
-		scope = "open",
+		scope = "focus",
 		view = "tree",
 		layout = "side",
 		poll = { focused = 5, unfocused = 15, idle = 60 },
@@ -183,13 +184,15 @@ function CHECKS.default_project(value, settings, say)
 	return value
 end
 
-local is_scope, is_view = one_of("ready", "open", "all", "closed"), one_of("tree", "list")
+local is_view = one_of("tree", "list")
 
+-- The scope by the name it has now: "ready" is Focus.
 function CHECKS.scope(value, _, say)
-	if not is_scope(value) then
-		return say('scope: want "ready", "open", "all" or "closed", not ' .. tostring(value))
+	local name = views.scope_name(value)
+	if not name then
+		return say('scope: want "focus", "open", "all" or "closed", not ' .. tostring(value))
 	end
-	return value
+	return name
 end
 
 function CHECKS.view(value, _, say)

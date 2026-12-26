@@ -1,0 +1,20 @@
+ beads  demo  ▏Focus▕ Open  All  Closed   1 doing · 6 ready · 2 blocked
+────────────────────────────────────────────────────────────────────────
+ In progress · 1
+ ◐ demo-e1.2  Pour the slab                                          P1
+ Ready to assign · 5
+ ● demo-d1    Order gravel                                           P2
+ ● demo-e1.4  Fit the roof                                           P2
+ ● demo-p1    Paint the fence                               chore    P2
+ ● demo-r1    Fix the water butt                            bug      P2
+ ● demo-r2    Clean the gutters                                      P3
+ Blocked · 2
+ ○ demo-w0z ! Choose the door                               feature  P1
+ ○ demo-e1.3! Frame the walls                                        P2
+ Other open · 6
+▌● demo-e1    Build the garden shed                         epic     P1
+ ○ demo-h1    Bad [31mred[0m title second line                       P2
+ ○ demo-s1    Check the drawings                                     P2
+ ◌ demo-f1    Plant the hedge                                        P3
+────────────────────────────────────────────────────────────────────────
+ ↩ open · / search · a claim · s status · x close · ? help  fresh · 4 s

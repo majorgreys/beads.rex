@@ -4,6 +4,7 @@
 -- act on.
 
 local keys = require("beads.keys")
+local views = require("beads.views")
 
 local M = {}
 
@@ -102,13 +103,12 @@ local function new(app, args)
 	app:open_overlay("create", {})
 end
 
-local SCOPES = { ready = true, open = true, all = true, closed = true }
-
 local function scope(app, args)
-	if not (args and SCOPES[args.name]) then
+	local name = views.scope_name(args and args.name)
+	if not name then
 		return nil, "unknown scope: " .. tostring(args and args.name)
 	end
-	app:scope(args.name)
+	app:scope(name)
 end
 
 local function select_issue(app, args)
@@ -182,7 +182,7 @@ local COMMANDS = {
 	{ "unfold", "Unfold, or go to the first child", { "l", "right" }, "list", call("fold", false) },
 	{ "fold_all", "Fold or unfold all", { "Z" }, "list", call("fold_all") },
 	{ "toggle_view", "Tree or list", { "t" }, "list", call("toggle_view") },
-	{ "scope_ready", "Ready", { "1" }, "list", call("scope", "ready") },
+	{ "scope_focus", "Focus", { "1" }, "list", call("scope", "focus") },
 	{ "scope_open", "Open", { "2" }, "list", call("scope", "open") },
 	{ "scope_all", "All", { "3" }, "list", call("scope", "all") },
 	{ "scope_closed", "Closed", { "4" }, "list", call("scope", "closed") },
@@ -644,6 +644,15 @@ function M.build(overrides)
 	end
 	for _, command in ipairs(commands) do
 		named[command.name] = command
+	end
+	-- scope_focus was scope_ready once.
+	if overrides and overrides.scope_ready ~= nil then
+		local given = overrides
+		overrides = {}
+		for name, value in pairs(given) do
+			overrides[name] = value
+		end
+		overrides.scope_focus, overrides.scope_ready = overrides.scope_focus or overrides.scope_ready, nil
 	end
 	local names = {}
 	for name in pairs(overrides or {}) do

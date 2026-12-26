@@ -1,4 +1,4 @@
- beads  demo   Ready ▏Open▕ All  Closed
+ beads  demo   Focus ▏Open▕ All  Closed
 ────────────────────────────────────────────────────────────────────────
 
  Error: schema version 9 is newer than this bd

@@ -25,7 +25,7 @@ local STACK_FROM = 24 -- a medium block with this many lines has the detail unde
 local LIST_MOST = 52 -- columns of the list beside the detail
 local DETAIL_SHARE = 0.4 -- of the lines, for the detail under the list
 local STATE_SHARE = 0.6 -- of the footer, at most, for the data state
-local SCOPES = { { "ready", "Ready" }, { "open", "Open" }, { "all", "All" }, { "closed", "Closed" } }
+local SCOPES = { { "focus", "Focus" }, { "open", "Open" }, { "all", "All" }, { "closed", "Closed" } }
 
 local span = paint.span
 
@@ -62,14 +62,6 @@ local function summary(view)
 		total = counts.open + counts.closed
 	elseif state.scope == "closed" then
 		total = counts.closed
-	elseif state.scope == "ready" then
-		total = 0
-		for _, id in ipairs(s.order) do
-			local category = store.category(s, s.by_id[id].status)
-			if category == "in_progress" or category ~= "closed" and s.ready[id] then
-				total = total + 1
-			end
-		end
 	end
 	-- What every ID of the project starts with, up to its last hyphen.
 	local prefix = s.order[1] and s.order[1]:match("^(.*%-)")
@@ -135,7 +127,6 @@ end
 -- A list with no rows says what to do about it.
 local function empty_lines(view)
 	local app, state = view.app, view.state
-	local counts = summary(view).counts
 	local new = "Press " .. key_of(app, "new") .. " to create one."
 	if state.query ~= "" then
 		return { { ('No issues match "%s". Esc clears the search.'):format(state.query) } }
@@ -143,24 +134,8 @@ local function empty_lines(view)
 		return { { "No closed issues." } }
 	elseif #view.cache.store.order == 0 then
 		return { { "No issues yet. " .. new } }
-	elseif state.scope ~= "ready" then
-		return { { "No open issues. " .. new } }
 	end
-	local said = "Nothing is ready."
-	local open = key_of(app, "scope_open")
-	if counts.blocked > 0 then
-		local many = counts.blocked ~= 1
-		said = ("%s %s %s blocked. Press %s to see %s."):format(
-			said,
-			text.plural(counts.blocked, "open issue"),
-			many and "are" or "is",
-			open,
-			many and "them" or "it"
-		)
-	elseif counts.open > 0 then
-		said = ("%s Press %s to see what is open."):format(said, open)
-	end
-	return { { said } }
+	return { { "No open issues. " .. new } }
 end
 
 local function message_of(view)
@@ -231,7 +206,7 @@ local function counts_texts(view)
 		end
 	end
 	if view.wide then
-		local name = "   " .. (state.scope == "ready" and "list" or state.view)
+		local name = "   " .. (state.scope == "focus" and "list" or state.view)
 		for i, one in ipairs(said) do
 			said[i] = one .. name
 		end
@@ -310,7 +285,7 @@ local function draw_header(view, frame)
 		end
 		rights = counts_texts(view)
 		-- The view's name ends a wide header, when there is room for more than one number.
-		word = view.wide and (state.scope == "ready" and "list" or state.view)
+		word = view.wide and (state.scope == "focus" and "list" or state.view)
 	end
 	local room = width - 1 - x - 1
 	for _, one in ipairs(rights) do
@@ -336,7 +311,7 @@ local function draw_list(view, frame, x0, y0)
 	if height < 1 or frame.width < 1 then
 		return
 	end
-	local flat = state.scope == "ready" or state.view == "list"
+	local flat = state.scope == "focus" or state.view == "list"
 	hits.panes.list = { x1 = x0 + 1, x2 = x0 + frame.width, y1 = y0 + 1, y2 = y0 + height }
 	hits.fold = not flat and { x1 = x0 + 2, x2 = x0 + 3 } or nil
 	local at = state.cursor and rows.find(list, state.cursor) or nil

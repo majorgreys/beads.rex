@@ -208,7 +208,8 @@ end
 -- The demo block: the real app on the demo's runner, with its delays.
 local types
 
-local function open()
+-- On Open, unless the test is about the scope: `options` are then the block's.
+local function open(options)
 	F.install()
 	types = {}
 	rex.settings = { default_project = "elsewhere", projects = { elsewhere = { dir = "/work" } }, scope = "all" }
@@ -231,7 +232,8 @@ local function open()
 	end
 	require("beads.block")
 	local block = F.block("d1")
-	block.state, block.cache, block.options, block.focused = {}, {}, { mode = "popup" }, true
+	block.state, block.cache, block.focused = {}, {}, true
+	block.options = options or { mode = "popup", scope = "open" }
 	block.events = {}
 	function block:emit(name, payload)
 		self.events[#self.events + 1] = name .. " " .. tostring(payload.id) .. " " .. tostring(payload.ok)
@@ -261,7 +263,7 @@ local function toast(block)
 end
 
 function tests.test_demo_answers_late()
-	local block, demo_type = open()
+	local block, demo_type = open({ mode = "popup" })
 	local app = block.cache.app
 	F.fire()
 	assert(not app.cache.loaded)
@@ -274,7 +276,7 @@ function tests.test_demo_answers_late()
 	local shown = screen(block, demo_type)
 	assert(shown:find(demo.NAME, 1, true), "the demo's own project, whatever the settings say:\n" .. shown)
 	eq(block.state.project.name, demo.NAME)
-	eq(block.state.scope, "open", "and its own settings")
+	eq(block.state.scope, "focus", "and its own settings")
 	eq(app.cache.slow, nil)
 end
 

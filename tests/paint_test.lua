@@ -192,7 +192,7 @@ local function test_other_rows()
 	starts(text_of(paint.row(long, 52, opts)), " ▸ ● " .. pad("demo-p1", 9) .. "  Paint the fenc…  [+12]  chore")
 
 	-- Flat rows have no fold mark and no guide.
-	local ready = views.build(s, { scope = "ready" })
+	local ready = views.build(s, { scope = "focus" })
 	local flat = { store = s, flat = true, layout = { id_width = 9, type_width = 5, status_width = 0 } }
 	eq(text_of(paint.row(ready[1], 40, flat)), pad(" In progress · 1", 40))
 	eq(look_of(paint.row(ready[1], 40, flat), "In progress"), "bold")
@@ -200,7 +200,11 @@ local function test_other_rows()
 		text_of(paint.row(ready[2], 40, flat)),
 		" ◐ demo-e1.2  " .. pad("Pour the slab", 14) .. "  " .. pad("", 5) .. "  P1 "
 	)
-	eq(text_of(paint.row(ready[3], 40, flat)), pad(" Ready · 6", 40))
+	eq(text_of(paint.row(ready[3], 40, flat)), pad(" Ready to assign · 5", 40))
+	eq(text_of(paint.row(ready[9], 40, flat)), pad(" Blocked · 2", 40))
+	eq(text_of(paint.row(ready[12], 40, flat)), pad(" Other open · 6", 40))
+	local asked = { kind = "section", key = "#needs_you", count = 3, depth = 0, selectable = true, folded = false }
+	eq(text_of(paint.row(asked, 40, flat)), pad(" Needs you · 3", 40))
 
 	-- A run of closed siblings, an ancestor kept for what is under it, and one that is not loaded.
 	local run = { kind = "run", key = "#run:demo-e1:demo-e1.1", depth = 1, guide = "├ ", folded = true, hidden = 13 }

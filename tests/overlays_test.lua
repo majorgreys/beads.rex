@@ -83,6 +83,8 @@ local function setup(opts)
 	function block.close() end
 	local t = setmetatable({ block = block, sent = {} }, T)
 	local settings = opts.settings or {}
+	-- These tests are about Open, whatever a new viewer opens on.
+	settings.scope = settings.scope or "open"
 	settings.show_on_rest = false
 	t.app = App.of(block, {
 		settings = settings,
@@ -191,6 +193,13 @@ function T:toast()
 end
 
 local function golden(name, screen)
+	-- GOLDEN=write takes the screen as the golden one; design/frames gets a copy by hand.
+	if os.getenv("GOLDEN") == "write" then
+		local file = assert(io.open("tests/golden/" .. name .. ".txt", "w"))
+		file:write(screen .. "\n")
+		file:close()
+		return
+	end
 	local want = raw("tests/golden/" .. name .. ".txt"):gsub("\n$", "")
 	if screen ~= want then
 		local got, wanted = {}, {}

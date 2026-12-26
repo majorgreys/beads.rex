@@ -37,7 +37,13 @@ M.ROLES = {
 
 local STATUS_FROM = 80 -- a row this wide has a column for the status word
 local TYPE_FROM = 40 -- and one this wide a column for the type
-local SECTIONS = { ["#in_progress"] = "In progress", ["#ready"] = "Ready" }
+local SECTIONS = {
+	["#needs_you"] = "Needs you",
+	["#in_progress"] = "In progress",
+	["#ready_to_assign"] = "Ready to assign",
+	["#blocked"] = "Blocked",
+	["#other_open"] = "Other open",
+}
 local LINKS_KEPT = 200
 
 local styles, links, links_kept = {}, {}, 0
