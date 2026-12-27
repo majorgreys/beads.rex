@@ -2,6 +2,8 @@ package.path = "lua/?.lua;lua/?/init.lua;tests/?.lua;" .. package.path
 local F = require("fake_rex")
 F.install()
 local App = require("beads.app")
+local snapshot = require("beads.snapshot")
+local text_age = require("beads.text").age
 local rows = require("beads.rows")
 
 local function eq(got, want, what)
@@ -116,7 +118,12 @@ local function setup(opts)
 		t.sent[#t.sent + 1] = req
 		return "t" .. #t.sent
 	end
-	t.app = App.of(block, { settings = settings, helper = opts.helper, runner = not opts.helper and runner or nil })
+	t.app = App.of(block, {
+		settings = settings,
+		helper = opts.helper,
+		runner = not opts.helper and runner or nil,
+		snapshot = opts.snapshot,
+	})
 	if opts.helper then
 		t.sent = opts.helper.sent
 	end
@@ -162,7 +169,7 @@ end
 
 function T:load()
 	self.app:start()
-	for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
+	for _, command in ipairs({ "version", "context", "list", "ready", "blocked", "statuses", "types" }) do
 		self:answer(command)
 	end
 	return self.app
@@ -211,16 +218,13 @@ function tests.test_first_load_sequence()
 	local t = setup()
 	local app = t.app
 	app:start()
-	eq(
-		t:argvs(),
-		"version --readonly --json | context --readonly --json | statuses --readonly --json"
-			.. " | types --readonly --json | list --limit 0 --readonly --json"
-	)
+	-- The list first: the statuses and types wait until it is on screen, as the helper runs one bd at a time.
+	eq(t:argvs(), "version --readonly --json | context --readonly --json | list --limit 0 --readonly --json")
 	for _, req in ipairs(t.sent) do
 		eq(req.cwd, "/work/demo")
 		eq(req.timeout, 15, argv(req))
 	end
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	eq(#app.cache.rows, 0, "no rows before the list")
@@ -228,7 +232,12 @@ function tests.test_first_load_sequence()
 	eq(t:argvs(), "ready --limit 0 --readonly --json | blocked --readonly --json")
 	eq(#app.cache.rows, 0, "no rows before ready and blocked")
 	t:answer("ready")
+	eq(t:argvs(), "blocked --readonly --json", "the statuses and types wait for the round")
 	t:answer("blocked")
+	eq(t:argvs(), "statuses --readonly --json | types --readonly --json")
+	eq(app.cache.rows[1].key, "demo-e1", "on screen before the statuses")
+	t:answer("statuses")
+	t:answer("types")
 	eq(t:argvs(), "", "nothing else is asked")
 	eq(app.cache.rows[1].key, "demo-e1")
 	eq(app.state.cursor, "demo-e1", "the first row is selected")
@@ -245,6 +254,58 @@ function tests.test_first_load_sequence()
 	-- A second start asks for nothing.
 	app:start()
 	eq(#t.sent, 7)
+end
+
+-- A viewer that opens on a project that another one read draws that at once, with its age, and reads bd behind it.
+function tests.test_a_new_viewer_draws_the_snapshot()
+	local shared = snapshot.new()
+	setup({ snapshot = shared }):load()
+	F.advance(40)
+	local t = setup({ snapshot = shared })
+	local app = t.app
+	app:start()
+	eq(app.cache.rows[1].key, "demo-e1", "on screen before bd answers")
+	eq(app.state.cursor, "demo-e1")
+	eq(app:age(), text_age(40), "with the age it has")
+	eq(app.cache.bd_version, "1.4.1")
+	eq(app.state.project.project_id, "p-1")
+	eq(#app.cache.store.statuses > 0 and #app.cache.store.types > 0, true)
+	eq(t:argvs(), "list --limit 0 --readonly --json", "only the list is asked")
+	t:answer("list")
+	eq(t:argvs(), "", "the same list: nothing else")
+	eq(app:age(), text_age(0), "and it is fresh")
+	-- A changed list is a round as ever, and the next viewer gets it.
+	t:step(5)
+	t:answer("list", CHANGED)
+	t:answer("ready")
+	t:answer("blocked")
+	local third = setup({ snapshot = shared })
+	third.app:start()
+	eq(third.app.cache.store.by_id["demo-e1.2"].title, "Pour the big slab")
+end
+
+function tests.test_an_old_snapshot_is_not_drawn()
+	local shared = snapshot.new()
+	setup({ snapshot = shared, settings = { cache = 60 } }):load()
+	F.advance(61)
+	local t = setup({ snapshot = shared, settings = { cache = 60 } })
+	t.app:start()
+	eq(#t.app.cache.rows, 0, "nothing on screen")
+	eq(t:argvs(), "version --readonly --json | context --readonly --json | list --limit 0 --readonly --json")
+	-- None is kept with cache = false.
+	shared = snapshot.new()
+	setup({ snapshot = shared, settings = { cache = false } }):load()
+	eq(next(shared.projects), nil, "nothing kept")
+end
+
+-- Open and All have a list each: a viewer on All does not draw the open issues only.
+function tests.test_the_snapshot_by_scope()
+	local shared = snapshot.new()
+	setup({ snapshot = shared }):load()
+	local t = setup({ snapshot = shared, settings = { scope = "all" } })
+	t.app:start()
+	eq(#t.app.cache.rows, 0, "no list of All yet")
+	eq(t:argvs(), "list --all --limit 0 --readonly --json", "but the statuses and types were kept")
 end
 
 function tests.test_poll_cadence()
@@ -829,19 +890,20 @@ function tests.test_given_up_in_the_queue()
 	t:answer("list")
 	-- Of ready and blocked, and of a show, the same.
 	app:refresh()
-	t:answer("statuses")
-	t:answer("types")
 	t:answer("list", NEWER)
 	t:answer("ready", queued)
 	eq(app.cache.failures, 0)
 	eq(app.cache.error, nil)
 	eq(app.cache.staged, nil)
+	-- The statuses and types come after the round, also after one that failed.
+	t:answer("statuses")
+	t:answer("types")
 	app:refresh()
+	t:answer("list")
 	t:answer("statuses", queued)
 	t:answer("types", queued)
 	eq(app.cache.error, nil, "nor for the other reads")
 	eq(app.cache.failures, 0)
-	t:answer("list")
 	-- A write: said, with nothing to read again, and it can be sent again.
 	app:select("demo-d1")
 	eq(app:write("close", { id = "demo-d1", reason = "built" }), true)
@@ -857,7 +919,7 @@ function tests.test_given_up_in_the_queue()
 	F.install()
 	t = setup()
 	t.app:start()
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	t:answer("list", queued)
@@ -874,21 +936,24 @@ function tests.test_timeouts_of_the_other_reads_slow_the_polls()
 	eq(app.cache.failures, 1)
 	eq(app.cache.error.kind, "timeout")
 	t:answer("context", lost("timeout", true))
-	t:answer("statuses", lost("timeout", true))
-	eq(app.cache.failures, 3)
-	t:answer("types", ran(1, "", "Error: boom\n"))
-	eq(app.cache.failures, 3, "a read that bd refused is not a hung bd")
-	-- A read that succeeds ends it.
+	eq(app.cache.failures, 2)
+	-- A list round that succeeds ends it.
 	t:answer("list")
 	t:answer("ready")
 	t:answer("blocked")
 	eq(app.cache.failures, 0)
-	eq(t:polls(7), "5")
+	-- The statuses and types, asked after the round.
+	t:answer("statuses", lost("timeout", true))
+	eq(app.cache.failures, 1)
+	t:answer("types", ran(1, "", "Error: boom\n"))
+	eq(app.cache.failures, 1, "a read that bd refused is not a hung bd")
+	eq(t:polls(12), "10", "the poll after a hung read comes later")
 	app:refresh()
 	t:answer("list")
+	t:answer("statuses")
 	t:answer("types", lost("timeout", true))
 	eq(app.cache.failures, 1)
-	eq(t:polls(12), "17", "ten seconds after the list of 7 s")
+	eq(t:polls(12), "22", "ten seconds after the list of 12 s")
 	-- A write that times out is not a read.
 	app:write("claim", { id = "demo-r1" })
 	t:answer("update", lost("timeout", true))
@@ -1125,7 +1190,7 @@ function tests.test_slow_mode_switch()
 	eq(helper.retries, 1)
 	eq(app.cache.slow, nil)
 	eq(#F.exec.calls, calls)
-	eq(t:argvs(), "statuses --readonly --json | types --readonly --json | list --limit 0 --readonly --json")
+	eq(t:argvs(), "list --limit 0 --readonly --json", "the list first, the statuses and types after it")
 	eq(t:waiting("list")[1].timeout, 15, "a manual refresh has the long deadline")
 end
 
@@ -1186,9 +1251,9 @@ function tests.test_not_a_project()
 	app:start()
 	t:answer("version")
 	t:answer("context", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
+	t:answer("list", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
 	t:answer("statuses", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
 	t:answer("types", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
-	t:answer("list", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
 	eq(app.cache.error.kind, "not_project", "the failure that says where the trouble is stays")
 	eq(app.cache.failures, 1, "one failure for the round")
 	-- q, ? and r still work.
@@ -1198,11 +1263,10 @@ function tests.test_not_a_project()
 	app:key({ key = "r", text = "r" })
 	eq(
 		t:argvs(),
-		"version --readonly --json | context --readonly --json | statuses --readonly --json"
-			.. " | types --readonly --json | list --limit 0 --readonly --json",
+		"version --readonly --json | context --readonly --json | list --limit 0 --readonly --json",
 		"r asks bd about the project again"
 	)
-	for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
+	for _, command in ipairs({ "version", "context", "list", "ready", "blocked", "statuses", "types" }) do
 		t:answer(command)
 	end
 	eq(app.cache.error, nil)
@@ -1219,7 +1283,7 @@ function tests.test_old_bd_warns_once()
 	eq(t:toast(), "bd 1.3.9 is older than tested (1.4)")
 	-- Never a refusal: the rest is read as ever.
 	t:answer("context", ran(1, '{"data":{"error":"no .beads directory found"},"schema_version":1}'))
-	for _, command in ipairs({ "statuses", "types", "list", "ready", "blocked" }) do
+	for _, command in ipairs({ "list", "ready", "blocked", "statuses", "types" }) do
 		t:answer(command)
 	end
 	eq(app.state.cursor, "demo-e1")
@@ -1407,12 +1471,14 @@ function tests.test_options_and_saved_state()
 	local app = t.app
 	app:start()
 	eq(t:waiting("list")[1].args[2], "--all", "the scope option, on a first run")
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	t:answer("list", REPLY.list_all)
 	t:answer("ready")
 	t:answer("blocked")
+	t:answer("statuses")
+	t:answer("types")
 	eq(app.state.view, "list")
 	eq(app.state.cursor, "demo-r1", "the select option")
 	eq(app:focus(), "detail", "and its detail is open")
@@ -1604,12 +1670,14 @@ function tests.test_folded_other_open_opens_from_the_keyboard()
 	local t = setup({ settings = { scope = "focus" } })
 	local app = t.app
 	app:start()
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	t:answer("list", rex.json.encode(list))
 	t:answer("ready", "[]")
 	t:answer("blocked", "[]")
+	t:answer("statuses")
+	t:answer("types")
 	eq(app.state.cursor, "demo-a")
 	eq(#app.cache.rows, 3, "Other open is folded")
 	press(app, "j")
@@ -1721,12 +1789,14 @@ local function chained(opts)
 	local t = setup(opts)
 	local app = t.app
 	app:start()
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	t:answer("list", rex.json.encode(list))
 	t:answer("ready", "[]")
 	t:answer("blocked", "[]")
+	t:answer("statuses")
+	t:answer("types")
 	return t, app
 end
 
@@ -1849,12 +1919,14 @@ end
 local function briefed(list)
 	local t = setup({ settings = { scope = "all" } })
 	t.app:start()
-	for _, command in ipairs({ "version", "context", "statuses", "types" }) do
+	for _, command in ipairs({ "version", "context" }) do
 		t:answer(command)
 	end
 	t:answer("list", list or REPLY.list_all)
 	t:answer("ready")
 	t:answer("blocked")
+	t:answer("statuses")
+	t:answer("types")
 	return t, t.app
 end
 

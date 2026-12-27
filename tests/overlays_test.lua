@@ -49,7 +49,7 @@ local REPLY = {
 	blocked = fixture("blocked"),
 	show = fixture("show_w0z"),
 }
-local READS = { "version", "context", "statuses", "types", "list", "ready", "blocked" }
+local READS = { "version", "context", "list", "ready", "blocked", "statuses", "types" }
 
 local function ran(code, stdout, stderr)
 	return { ok = true, code = code, stdout = stdout or "", stderr = stderr or "" }

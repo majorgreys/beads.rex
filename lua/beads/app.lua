@@ -19,6 +19,7 @@ local keys = require("beads.keys")
 local mouse = require("beads.mouse")
 local overlays = require("beads.overlays")
 local rows = require("beads.rows")
+local snapshot_of = require("beads.snapshot")
 local store = require("beads.store")
 local text = require("beads.text")
 local views = require("beads.views")
@@ -53,7 +54,7 @@ local function now()
 end
 
 -- deps, for the first call: settings (the plugin's, validated), runner (in place of the helper, as the demo has),
--- helper (in place of beads.helper).
+-- helper (in place of beads.helper), snapshot (what the viewers read last, shared by them; none, none is kept).
 function App.of(block, deps)
 	local app = block.cache.app
 	if app then
@@ -101,6 +102,7 @@ function App.of(block, deps)
 		keymap = km,
 		is_new = is_new,
 		marks = 0,
+		snapshot = deps.snapshot,
 	}, App)
 	if deps.runner then
 		app.runner = deps.runner
@@ -291,6 +293,22 @@ end
 
 -- Reads
 
+-- How long what was read stays in the snapshot for the next viewer, or nil when none is kept.
+local function kept_for(self)
+	local seconds = self.settings.cache
+	if not self.snapshot or seconds == false then
+		return nil
+	end
+	return seconds or 600
+end
+
+-- Into the snapshot: a piece of what bd said of this viewer's project.
+local function keep(self, name, value, all)
+	if kept_for(self) then
+		self.snapshot:put(snapshot_of.key(self.state.project), name, value, all)
+	end
+end
+
 local function mark(self)
 	self.marks = self.marks + 1
 	return self.marks
@@ -361,9 +379,12 @@ local function tables(list)
 	return out
 end
 
+local ask_settings
+
 -- The list could not be read: what is on screen stays, and the next try comes later.
 local function round_failed(self, result)
 	local cache = self.cache
+	ask_settings(self)
 	cache.staged, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil
 	if result.kind == "queued" then
 		-- bd was busy with other requests and was never asked: nothing is wrong with it, so no back-off.
@@ -379,6 +400,7 @@ end
 
 local function round_done(self)
 	local state, cache = self.state, self.cache
+	ask_settings(self)
 	cache.failures, cache.error = 0, nil
 	cache.fetched_at, cache.polled_at = now(), now()
 	-- The list has what we wrote, or shows that it was not made: what goes from now on is others' doing.
@@ -399,9 +421,14 @@ local function round_done(self)
 	end
 end
 
-local function apply(self, staged)
+-- restored: the round comes from the snapshot, and is not put back in it.
+local function apply(self, staged, restored)
 	local state, cache = self.state, self.cache
 	local s = cache.store
+	cache.round = { raw = staged.raw, rows = staged.rows, ready = staged.ready, blocked = staged.blocked }
+	if not restored then
+		keep(self, "list", cache.round, staged.all)
+	end
 	store.load_list(s, staged.rows)
 	store.set_ready(s, staged.ready)
 	store.set_blocked(s, staged.blocked)
@@ -433,6 +460,7 @@ function App:on_list(result, sent)
 		return self:load_list()
 	end
 	if cache.loaded and result.raw == cache.last_raw and all == cache.last_all then
+		keep(self, "list", cache.round, all)
 		return round_done(self)
 	end
 	local staged = { raw = result.raw, all = all, rows = result.data }
@@ -520,22 +548,18 @@ local function on_context(self, result)
 	project.project_id = id or project.project_id
 end
 
--- Everything: bd and the project when they are not known yet, the statuses and types, and the list.
-function App:load(first)
-	local cache, client, project = self.cache, self.client, self.state.project
-	if not cache.context then
-		read(self, "version", function(cb)
-			client:version(project, cb)
-		end, function(result)
-			on_version(self, result)
-		end)
-		read(self, "context", function(cb)
-			client:context(project, cb)
-		end, function(result)
-			on_context(self, result)
-		end)
+local SETTINGS = { statuses = store.set_statuses, types = store.set_types }
+
+-- The statuses and types that load left for after the list round: bd is asked for them once the list is on screen.
+ask_settings = function(self)
+	local cache = self.cache
+	local due = cache.settings_due
+	if not due then
+		return
 	end
-	local function setting(name, set)
+	cache.settings_due = nil
+	local client, project = self.client, self.state.project
+	for _, name in ipairs(due) do
 		read(self, name, function(cb)
 			client[name](client, project, cb)
 		end, function(result)
@@ -543,15 +567,77 @@ function App:load(first)
 				set_error(self, result)
 				return hung(self, result)
 			end
-			set(cache.store, result.data)
+			keep(self, name, result.data)
+			SETTINGS[name](cache.store, result.data)
 			-- A status's category decides which rows a scope holds.
 			if cache.loaded then
 				self:rebuild(false)
 			end
 		end)
 	end
-	setting("statuses", store.set_statuses)
-	setting("types", store.set_types)
+end
+
+-- What the snapshot has of this project that is young enough, put in place as if bd had just said it, the list
+-- with the age it has. What it put in place, by name.
+local function restore(self)
+	local ttl, got = kept_for(self), {}
+	if not ttl then
+		return got
+	end
+	local cache, snap, key = self.cache, self.snapshot, snapshot_of.key(self.state.project)
+	local version, context = snap:get(key, "version", ttl), snap:get(key, "context", ttl)
+	if version and context then
+		on_version(self, { ok = true, data = version })
+		on_context(self, { ok = true, data = context })
+	end
+	for name, set in pairs(SETTINGS) do
+		local value = snap:get(key, name, ttl)
+		if value then
+			set(cache.store, value)
+			got[name] = true
+		end
+	end
+	local all = LISTS_ALL[self.state.scope] == true
+	local round, age = snap:get(key, "list", ttl, all)
+	if round then
+		local staged = { raw = round.raw, all = all, rows = round.rows, ready = round.ready, blocked = round.blocked }
+		apply(self, staged, true)
+		cache.fetched_at = now() - age
+		got.list = true
+	end
+	return got
+end
+
+-- Everything: bd and the project when they are not known yet, the list, and then the statuses and types. The first
+-- load draws what the snapshot has first, and asks bd only for the statuses and types it does not have.
+function App:load(first)
+	local cache, client, project = self.cache, self.client, self.state.project
+	local got = first and restore(self) or {}
+	if not cache.context then
+		read(self, "version", function(cb)
+			client:version(project, cb)
+		end, function(result)
+			on_version(self, result)
+			if result.ok then
+				keep(self, "version", result.data)
+			end
+		end)
+		read(self, "context", function(cb)
+			client:context(project, cb)
+		end, function(result)
+			on_context(self, result)
+			if result.ok then
+				keep(self, "context", result.data)
+			end
+		end)
+	end
+	local due = {}
+	for _, name in ipairs({ "statuses", "types" }) do
+		if not got[name] then
+			due[#due + 1] = name
+		end
+	end
+	cache.settings_due = #due > 0 and due or nil
 	self:reload({ first = first, manual = not first })
 end
 

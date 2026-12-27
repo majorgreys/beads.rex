@@ -307,6 +307,7 @@ is under it. A tap on a phone is a press.
 | `view` | `"tree"` | `"tree"` or `"list"`, until you choose another |
 | `layout` | `"side"` | where a block 100 columns wide and 24 lines tall puts the detail: `"side"` by side with the list, or `"below"` it. A smaller block lays out as it always does. A block keeps what `v` chose |
 | `poll` | `{ focused = 5, unfocused = 15, idle = 60 }` | seconds between reads; `false` turns them off |
+| `cache` | `600` | seconds that what a viewer read is drawn at once by the next one to open on the project, while that one reads bd again; `false` keeps nothing |
 | `keys` | `{}` | a command's name to a key or a list of keys, such as `{ close = "X" }` |
 | `popup` | `{ placement = "center", size = { width = 0.85, height = 0.85 } }` | where the popup opens, as fractions of the window |
 | `pane` | `{ placement = "right", size = { width = 64 } }` | `"left"` or `"right"`, and columns or a fraction |

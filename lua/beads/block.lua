@@ -6,6 +6,7 @@
 
 local App = require("beads.app")
 local demo = require("beads.demo")
+local snapshot = require("beads.snapshot")
 local draw = require("beads.draw")
 local helper = require("beads.helper")
 local keymap = require("beads.keymap")
@@ -55,7 +56,7 @@ local function register(name, title, is_demo)
 		elseif is_demo then
 			return App.of(self, { settings = demo_settings, runner = demo.new():runner(self) })
 		end
-		return App.of(self, { settings = settings })
+		return App.of(self, { settings = settings, snapshot = snapshot.shared })
 	end
 
 	-- The first load, in a callback after `create`: a block has no size, and so no frame, until Rex has drawn it.
