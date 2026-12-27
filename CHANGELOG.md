@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/majorgreys/beads.rex/compare/v0.1.1...v0.1.2) (2026-12-27)
+
+
+### Features
+
+* a viewer opens at once on what the last one read, and reads bd behind it ([14f65ac](https://github.com/majorgreys/beads.rex/commit/14f65acda9e75ee0e474bbd5a943ac1643ad5c7e))
+* a viewer opens at once on what the last one read, and reads bd behind it ([1cbe219](https://github.com/majorgreys/beads.rex/commit/1cbe2198aad1b5fc300649d6878b18a6062901b3))
+
 ## [0.1.1](https://github.com/majorgreys/beads.rex/compare/v0.1.0...v0.1.1) (2026-12-26)
 
 
