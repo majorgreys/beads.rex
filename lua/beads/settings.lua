@@ -16,6 +16,7 @@ local ORDER = {
 	"view",
 	"layout",
 	"poll",
+	"cache",
 	"keys",
 	"popup",
 	"pane",
@@ -31,6 +32,8 @@ local function defaults()
 		view = "tree",
 		layout = "side",
 		poll = { focused = 5, unfocused = 15, idle = 60 },
+		-- Seconds that what a viewer read is drawn by the next one to open, while that one reads bd again.
+		cache = 600,
 		keys = {},
 		popup = { placement = "center", size = { width = 0.85, height = 0.85 } },
 		pane = { placement = "right", size = { width = 64 } },
@@ -232,6 +235,13 @@ function CHECKS.poll(value, settings, say)
 		end
 	end
 	return poll
+end
+
+function CHECKS.cache(value, _, say)
+	if value == false or positive(value) then
+		return value
+	end
+	return say("cache: want false or a number of seconds above 0, not " .. tostring(value))
 end
 
 -- The key table says what is wrong with a key, and leaves the command with the keys it had: the app builds the

@@ -534,6 +534,20 @@ function tests.test_rex_finds_the_block_module_beside_init()
 	eq(package.path, before, "package.path afterwards")
 end
 
+function tests.test_cache_setting()
+	eq(settings.validate({}).cache, 600, "the default")
+	eq(settings.validate({ cache = false }).cache, false)
+	eq(settings.validate({ cache = 30 }).cache, 30)
+	for _, bad in ipairs({ 0, -1, 0 / 0, math.huge, "10", true }) do
+		local chosen, errors = settings.validate({ cache = bad })
+		eq(chosen.cache, 600, tostring(bad))
+		eq(
+			errors[1]:match("^cache: want false or a number of seconds above 0"),
+			"cache: want false or a number of seconds above 0"
+		)
+	end
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

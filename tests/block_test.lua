@@ -120,8 +120,11 @@ local function open(kind, options, state)
 	type_of.create(block)
 	F.fire()
 	if (kind or APP) == APP then
-		for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
-			answer(block, command)
+		-- What was asked: a block after the first has some of it from the snapshot.
+		for _, command in ipairs({ "version", "context", "list", "ready", "blocked", "statuses", "types" }) do
+			if waiting(command) then
+				answer(block, command)
+			end
 		end
 	end
 	return block, type_of
@@ -177,8 +180,8 @@ function tests.test_block_registers_helper_once()
 	F.fire()
 	eq(argv(helper.sent[1]), "version --readonly --json")
 	eq(helper.sent[1].cwd, "/work/demo")
-	eq(#helper.sent, 5)
-	for _, command in ipairs({ "version", "context", "statuses", "types", "list", "ready", "blocked" }) do
+	eq(#helper.sent, 3, "version, context and the list; the statuses and types after the list")
+	for _, command in ipairs({ "version", "context", "list", "ready", "blocked", "statuses", "types" }) do
 		answer(block, command)
 	end
 	draw(block, app)
@@ -205,7 +208,7 @@ function tests.test_block_registers_helper_once()
 	types[APP].create(again)
 	eq(helper.registers, 1)
 	F.fire()
-	eq(#helper.sent, 5, "and it loads again")
+	eq(#helper.sent, 3, "and it loads again")
 	eq(again.state.cursor, cursor, "where it was")
 
 	-- The demo has no bd, and no helper.
@@ -692,7 +695,8 @@ function tests.test_select_option_opens_issue()
 	eq(block.state.cursor, "demo-w0z")
 	eq(block.state.focus, "detail")
 	eq(block.state.detail.id, "demo-w0z")
-	eq(argv(helper.sent[#helper.sent]), "show demo-w0z --include-comments --readonly --json")
+	-- Before the statuses and types, which wait for the list round to end.
+	eq(argv(waiting("show")), "show demo-w0z --include-comments --readonly --json")
 	eq(block.events[#block.events], "opened demo-w0z")
 	answer(block, "show")
 	local screen = draw(block, app)
