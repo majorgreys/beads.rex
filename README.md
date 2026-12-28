@@ -8,60 +8,9 @@ issue beside it, and lets you claim, close, reopen and create issues and set the
   <img alt="beads.rex opens in a popup over a shell in the demo project lighthouse. Focus shows what needs you, what is in progress, what is ready and what is blocked. The sections fold, a blocked issue opens, and b goes to the issue it waits on. A search for “lens” narrows the list. An issue is claimed and gets another status, and a new issue “Polish the brass” is created. Then the All and Open lists, a flat list and the tree, and the help." src="https://raw.githubusercontent.com/majorgreys/beads.rex/media/popup-light.gif" width="880">
 </p>
 
-```
- beads  lighthouse    ▏Focus▕ Open  All  Closed    1 in progress · 7 ready · 2 blocked · 12 open   list
-────────────────────────────────────────────────────┬───────────────────────────────────────────────────
- Needs you · 1                                      │ ○ open · task · P2                     light-k3.4
- ○ light-q5     Visitor log at …  jo             P2 │ Test the beam at night
- In progress · 1                                    │ updated 9 d ago
- ◐ light-k3.2   Order the repla…  mara           P1 │
- Ready to assign · 4                                │ Waiting on
- ● light-t7.1   Handrail is loo…  bug            P0 │  ○ light-k3.3  Fit the lens
- ● light-z1     Sign off the ha…  inspection     P2 │    ◐ light-k3.2  Order the replacement lens  mara
- ● light-d4     Write the keepe…                 P3 │
- ● light-t7.2   Repaint the gal…                 P3 │ Description
- Blocked · 2                                        │ From the harbour wall and from the boat, 5 miles
- ○ light-k3.3 ! Fit the lens      ← light-k3.2   P1 │ out.
-▌○ light-k3.4 ! Test the beam a…  ← light-k3.3   P2 │
- Other open · 4                                     │ Part of
- ● light-k3     Relight the lamp  epic · 3 open  P1 │  ● light-k3  Relight the lamp
- ● light-b2     Fog signal soun…  jo             P2 │
- ● light-t7     Make the tower …  epic · 2 open  P2 │
- ◌ light-m9     Clear the gutte…  chore          P4 │
-────────────────────────────────────────────────────┴───────────────────────────────────────────────────
- ↩ detail · / search · b blocker · a claim · s status · p priority · x close · ? help       fresh · 1 s
-```
-
-Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time:
-
-```
- light · Focus ▾                7 ready
-────────────────────────────────────────
- Needs you · 1
- ○ q5  Visitor log at the door       P2
- In progress · 1
- ◐ k3.2  Order the replacement lens  P1
- Ready to assign · 4
- ● t7.1  Handrail is loose on the …  P0
- ● z1  Sign off the harbour inspec…  P2
- ● d4  Write the keeper's handbook   P3
- ● t7.2  Repaint the gallery rail    P3
- Blocked · 2
- ○ k3.3 ! Fit the lens               P1
-▌○ k3.4 ! Test the beam at night     P2
- Other open · 4
- ● k3  Relight the lamp              P1
- ● b2  Fog signal sounds twice       P2
- ● t7  Make the tower safe for vis…  P2
- ◌ m9  Clear the gutters of the ke…  P4
- light-k3.4  waits on light-k3.3
-────────────────────────────────────────
- ↩ open · / find · . actions · ? help
-```
-
-Both screens are the demo block on Rex Server 1.1.0-preview.4, as `rex capture` prints them, with the empty rows
-left out. The project in them is invented. `docs/assets/tapes/tour.sh` plays a short session in the demo, for a
-recording.
+Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time: the list, then the issue.
+The animation is the demo block on Rex Server 1.1.0-preview.4, and the project in it is invented.
+`docs/assets/tapes/record.sh` makes it.
 
 beads.rex runs the stock `bd` and nothing else: it never opens the database or the `.beads` folder itself.
 Rex calls its Lua API for blocks experimental and has not documented it, so an update of Rex can break this plugin.
