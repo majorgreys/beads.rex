@@ -129,6 +129,7 @@ function tests.test_defaults()
 	eq(s.pane.placement, "right")
 	eq(s.pane.size.width, 64)
 	eq(s.show_on_rest, true, "bd --readonly show leaves last-touched alone (docs/verified.md)")
+	eq(s.phone_keyboard, true)
 	eq(s.extension, nil)
 end
 
@@ -211,6 +212,7 @@ function tests.test_setup_validates()
 		},
 		{ { pane = { size = { height = 10 } } }, 'pane.size has no option "height"' },
 		{ { show_on_rest = "yes" }, "show_on_rest: want true or false, not yes", "show_on_rest", true },
+		{ { phone_keyboard = 1 }, "phone_keyboard: want true or false, not 1", "phone_keyboard", true },
 		{ { extension = {} }, "extension: want the name of a Lua module" },
 	}
 	for _, case in ipairs(cases) do

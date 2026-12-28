@@ -768,6 +768,50 @@ function tests.test_rex_too_old()
 	eq(helper.unregisters, 0)
 end
 
+-- The phone's keyboard (keyboard.lua): a tap on the phone asks Rex to hide it, a tap on the Mac asks nothing, and
+-- the setting turns it off.
+local function keyboard_asks(owner, settings)
+	load(settings or {}, function()
+		rex.session = rex.session or {}
+		rex.session.list_blocks = function()
+			return { blocks = { { block_id = "b1", owner = owner } } }
+		end
+		local call = rex.call
+		rex.call = function(method, args)
+			if method == "client.list" then
+				return {
+					clients = {
+						{ client_id = "client:phone", info = { platform = "ios" } },
+						{ client_id = "client:mac", info = { platform = "macos" } },
+					},
+				}
+			end
+			return call(method, args)
+		end
+	end)
+	local block, app = open()
+	F.exec.calls = {}
+	app.on.mouse(block, { kind = "press", button = "left", x = 3, y = 5 })
+	F.fire()
+	local asked = {}
+	for _, c in ipairs(F.exec.calls) do
+		if c.argv[1] == "rex" then
+			asked[#asked + 1] = table.concat(c.argv, " ")
+		end
+	end
+	return table.concat(asked, "\n")
+end
+
+function tests.test_a_tap_on_the_phone_hides_its_keyboard()
+	eq(
+		keyboard_asks("client:phone"),
+		"rex --autostart=false -C client:phone --timeout 1s do client.keyboard.hide",
+		"the phone"
+	)
+	eq(keyboard_asks("client:mac"), "", "the Mac")
+	eq(keyboard_asks("client:phone", { phone_keyboard = false }), "", "turned off")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

@@ -11,6 +11,7 @@ local draw = require("beads.draw")
 local helper = require("beads.helper")
 local keymap = require("beads.keymap")
 local settings_of = require("beads.settings")
+local keyboard_of = require("beads.keyboard")
 
 local TOO_OLD = "beads.rex: this Rex is too old. It needs Rex Server 1.1.0-preview.4 or newer."
 
@@ -23,6 +24,17 @@ local demo_settings = settings_of.validate({
 	default_project = demo.NAME,
 })
 helper.set_bd(settings.bd)
+
+-- The phone's on-screen keyboard, for every block: one command at a time to each phone.
+local keyboard = settings.phone_keyboard and keyboard_of.new() or nil
+
+-- After an event the block took: on the phone, the keyboard follows the line being typed. Never in the way of
+-- the event itself.
+local function follow_keyboard(self, app, tapped)
+	if keyboard then
+		pcall(keyboard.after, keyboard, self, app:wants_typing(), tapped)
+	end
+end
 
 -- Without these the viewer cannot draw. frame:hints can only be looked for on a frame: the first draw that finds
 -- none sets `old` too, and from then on no callback reaches an app, the helper or bd.
@@ -159,6 +171,7 @@ local function register(name, title, is_demo)
 			local before = app.cache.toast
 			local taken = app:key(event)
 			local said = app.cache.toast
+			follow_keyboard(self, app, false)
 			return taken or said ~= nil and said ~= before
 		end,
 		on = {
@@ -171,10 +184,13 @@ local function register(name, title, is_demo)
 					app:input()
 				end
 				app:mouse(event)
+				follow_keyboard(self, app, event.kind == "press" or event.kind == "release")
 			end,
 			paste = function(self, event)
 				if not old and type(event.text) == "string" then
-					app_of(self):paste(event.text)
+					local app = app_of(self)
+					app:paste(event.text)
+					follow_keyboard(self, app, false)
 				end
 			end,
 			focus = function(self, event)
@@ -187,6 +203,9 @@ local function register(name, title, is_demo)
 			end,
 		},
 		close = function(self)
+			if keyboard then
+				keyboard:forget(self.id)
+			end
 			local app = self.cache and self.cache.app
 			if app and app.on_close then
 				app:on_close()
