@@ -1511,6 +1511,13 @@ function App:overlay()
 	return self.cache.overlay
 end
 
+-- Whether a line to type is open on top: a prompt (Search, a close reason) or the form for a new issue. Help over
+-- one takes the keys, so it is not.
+function App:wants_typing()
+	local box = self.cache.overlay
+	return box ~= nil and (box.kind == "prompt" or box.kind == "create")
+end
+
 function App:in_popup()
 	return self.opts ~= nil and self.opts.mode == "popup"
 end

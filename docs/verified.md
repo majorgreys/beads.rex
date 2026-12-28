@@ -1033,3 +1033,18 @@ cursor on the Other open heading, not on the issue's own. Fixed since: it goes t
 
 Not checked here, because it needs an app: the colours of both themes, taps on the iPhone, `Y` reaching the clipboard
 (`self:copy` itself reached the Mac's clipboard in the probe above).
+
+## The phone's keyboard (0.1.4)
+
+Checked on 28 Dec 2026 on a Mac's own Rex Server 1.1.0-preview.4, with the Mac app and Rex for iOS 1.0.4-preview.2506
+(an iPhone) attached. A probe method on the viewer block, called with `rex block call`:
+
+| Question | Finding | What the viewer does |
+|---|---|---|
+| **which app shows the block** | `self` has `id`, `options`, `state` and `cache` only, and a mouse event has no client in it (`block.event` takes `type` and `payload`). `rex.session.view{}` with no `session_id` answers the block's own session, and each block in `windows[].layers[].blocks[]` (and `list_blocks`) has `owner`, absent when no app shows it | The block's `owner` from `rex.session.list_blocks{}`, on each tap |
+| **its platform** | `rex.call("client.list", {})` from a block callback answers every client, each with `info.platform`: `"ios"` for the iPhone, `"macos"`, `"linux"`, or none for the CLI | Asked once a client: a client keeps its platform |
+| **asking the app** | A block cannot call `client.perform` (above, "Another tab"); `rex.client.queue` has no client in a block callback. From a block method, `rex.call("client.perform", …)` to the iPhone waited out the 10 s of `rex block call` with the phone in the background; `rex -C <iPhone> --timeout 5s do client.keyboard.hide` from the CLI said `"iPhone" did not answer within 5s` | `rex -C CLIENT --timeout 1s do client.keyboard.hide` or `show`, started with `rex.exec.start` from the block's callback |
+| **a command that is not waited on** | From `rex do`: `h:wait(0)` answers `nil` while the command runs and its result after. In a block plugin `detach = true` is refused: `rex.exec: detach = true does not work in a block plugin, because a command ends with the block that started it` (the server's log, the first try on the phone). `rex` is on the login PATH only when asked from a Rex pane, which has Rex's folder on its PATH; the plugin's has not, and `start` answered `rex: executable file not found in PATH` (the server's log, 28 Dec, 14:02) | The command runs in a timer callback of the block, which waits for it: started and left, Rex stopped it when the callback returned (`exit -1`, the server's log, 14:04). One command at a time a phone; what is asked meanwhile waits, and only the last is sent. `REX_BIN_DIR` and the Mac app's `RexServer/Versions/Current` folder are added to the PATH: from an environment like the plugin's, the phone took `client.keyboard.hide` in 57 ms |
+
+Tried on the iPhone the same day, with Remote Control on: the keyboard goes away as it should, and the server's log has
+the phone taking each `client.perform` in 35 to 76 ms. Not measured: how long the keyboard shows before it goes.

@@ -250,6 +250,23 @@ The mouse selects a row, presses a hint of the footer, a scope or the view's nam
 is under it. On a narrow screen the scope chevron opens a picker; Search has Done and Clear controls, and More
 holds the issue actions. The touch controls are laid out for at least 22 columns. A tap on a phone is a press.
 
+### The phone's keyboard
+
+Rex for iOS brings up the on-screen keyboard on every tap, and it covers half of the list. So on the phone the
+viewer asks Rex to put it away after a tap that opens nothing to type in, to bring it up when Search, a close
+reason or the form for a new issue opens, and to put it away again when that closes. On the Mac it asks nothing.
+
+This needs **Remote Control** on in Rex for iOS (Settings › General): it is how a program asks the app for one of
+its actions. Without it the app refuses, Rex's log says so once a minute at most, and the viewer works as before.
+When the phone does not answer, a tap can wait for up to a second, and the viewer does not ask again for a minute.
+The keyboard still comes up for a moment on each tap, since the app shows it on the touch and the viewer can only
+put it away after. **Open Keyboard Manually** in Rex for iOS (Settings › Keyboard, or hold the keyboard button)
+avoids that, for every terminal. `phone_keyboard = false` in `setup()` turns the viewer's part off.
+
+Rex has no way yet for a program to say when it wants the keyboard; the
+[OSC 523 proposal](https://github.com/kungfusheep/OSC-523) in Rex's iOS feedback would be one. When Rex has that,
+or a setting for a block, the viewer will use it instead.
+
 ## Settings
 
 `setup()` takes these. A value that cannot be used is named in Rex's log, and its default stands.
@@ -269,6 +286,7 @@ holds the issue actions. The touch controls are laid out for at least 22 columns
 | `popup` | `{ placement = "center", size = { width = 0.85, height = 0.85 } }` | where the popup opens, as fractions of the window |
 | `pane` | `{ placement = "right", size = { width = 64 } }` | `"left"` or `"right"`, and columns or a fraction |
 | `show_on_rest` | `true` | ask bd for the comments of the issue that the cursor rests on |
+| `phone_keyboard` | `true` | on the phone, put the on-screen keyboard away after a tap and bring it up for a line to type: [the phone's keyboard](#the-phones-keyboard) |
 
 The names of the commands for `keys` are the method names that `rex block inspect BLOCK` lists.
 
@@ -354,7 +372,7 @@ another project, the viewer falls back to the original project; press `r` to ret
 - Fields are one line. A long description is written with `bd` or an editor.
 - There is no project switcher in the viewer: it opens on the project of the folder it was opened from.
 - A viewer that is hidden in another tab keeps reading, at the unfocused rate.
-- A phone and the clipboard have not been tried yet.
+- The clipboard has not been tried on a phone.
 
 ## Something broken?
 

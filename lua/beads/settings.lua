@@ -22,6 +22,7 @@ local ORDER = {
 	"popup",
 	"pane",
 	"show_on_rest",
+	"phone_keyboard",
 	"extension",
 }
 
@@ -42,6 +43,8 @@ local function defaults()
 		pane = { placement = "right", size = { width = 64 } },
 		-- `bd --readonly show` leaves .beads/last-touched alone (docs/verified.md), so resting on a row may ask.
 		show_on_rest = true,
+		-- On the phone, hide the on-screen keyboard after a tap and show it for a line to type (keyboard.lua).
+		phone_keyboard = true,
 	}
 end
 
@@ -292,6 +295,13 @@ end
 function CHECKS.show_on_rest(value, _, say)
 	if type(value) ~= "boolean" then
 		return say("show_on_rest: want true or false, not " .. tostring(value))
+	end
+	return value
+end
+
+function CHECKS.phone_keyboard(value, _, say)
+	if type(value) ~= "boolean" then
+		return say("phone_keyboard: want true or false, not " .. tostring(value))
 	end
 	return value
 end
