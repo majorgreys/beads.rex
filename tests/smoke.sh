@@ -380,7 +380,7 @@ inside() {
 		fail "first load: no issues after 20 s"
 	fi
 	screen
-	for title in "Garden shed rebuild" "Pour the slab" "Frame the walls" "Door 木の扉 sticks when" "$(printf 'Cafe\314\201 hinges 🚪')"; do
+	for title in "Garden shed re" "Pour the slab" "Frame the walls" "Door 木の扉 sticks when" "$(printf 'Cafe\314\201 hinges 🚪')"; do
 		case $shown in *"$title"*) ;; *) fail "the list lacks: $title" ;; esac
 	done
 	shows "the header counts the project" "5 open" 5
@@ -391,15 +391,18 @@ inside() {
 	esac
 
 	echo "== move"
-	call select "{\"id\":\"$epic\"}" >/dev/null
-	shows "select puts the epic in the detail pane" "$epic " 5
+	# Focus lists Ready (door, slab, hinges), then the heading of Blocked and the walls, then the epic's. A
+	# heading takes a row of its own, so from the hinges to the walls is two. Each check is on what only the
+	# detail pane has.
+	call select "{\"id\":\"$slab\"}" >/dev/null
+	shows "select puts the slab in the detail pane" "labels: concrete" 5
 	key j
-	shows "j: the detail pane shows the first child" "$slab" 3
-	key j
-	shows "j again: it shows the second child, and its acceptance from the list" "The walls stand plumb." 3
-	key k
-	shows "k: back on the first child" "$slab" 3
-	key j
+	shows "j: the detail pane shows the next row" "open · chore · P3" 3
+	key j j
+	shows "j past the heading: it shows the walls, and their acceptance from the list" "The walls stand plumb." 3
+	key k k
+	shows "k back past the heading" "open · chore · P3" 3
+	key j j
 
 	echo "== the detail, and the comment that only bd show has"
 	key enter
@@ -423,7 +426,7 @@ inside() {
 	shows "a: the footer says claimed" "claimed $slab" 10
 	is "bd has it in progress" "$(field "$slab" status)" in_progress
 	is "bd has the actor as its assignee" "$(field "$slab" assignee)" smoke
-	shows "the row has the mark of work in progress" "◐ .1" 3
+	shows "the row has the mark of work in progress" "◐ $slab" 3
 
 	echo "== close with a reason, typed into the prompt"
 	call select "{\"id\":\"$hinges\"}" >/dev/null
@@ -506,7 +509,8 @@ print(next(i["id"] for i in json.load(sys.stdin) if i["title"] == "Oil the lock"
 	shows "? opens help" "any other key closes" 3
 	# Its last line, which 24 rows do not reach.
 	resize 104 70
-	shows "help names the three versions" "beads.rex 0.1.0   Rex 1.1.0-preview.4   bd 1.4.1" 3
+	version=$(sed -n 's/^M.VERSION = "\([^"]*\)".*/\1/p' "$T/src/lua/beads/init.lua")
+	shows "help names the three versions" "beads.rex $version   Rex 1.1.0-preview.4   bd 1.4.1" 3
 	if screen | grep -q 'is older than'; then fail "help warns of an old Rex on the floor itself"; fi
 	screen
 	key esc
@@ -530,7 +534,7 @@ print(next(i["id"] for i in json.load(sys.stdin) if i["title"] == "Oil the lock"
 	echo "== the mouse: a press on a row, on a hint of the footer, and the wheel"
 	call select "{\"id\":\"$epic\"}" >/dev/null
 	until_shows "Subtasks" 3 || fail "the epic is not in the detail pane"
-	tap "$door  Door"
+	tap "Door 木"
 	shows "a press on a row selects it: the detail has its whole title" "Door 木の扉 sticks when wet" 3
 	tap "? help"
 	shows "a press on the footer's help hint opens help" "any other key closes" 3
