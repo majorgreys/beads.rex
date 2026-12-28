@@ -302,6 +302,10 @@ function M.ancestors(s, id)
 	return found
 end
 
+function M.prefix(s)
+	return s.order[1] and s.order[1]:match("^(.*%-)")
+end
+
 -- `open` is everything that is not closed. A closed issue is neither ready nor blocked.
 function M.counts(s)
 	local counts = { in_progress = 0, ready = 0, blocked = 0, open = 0, closed = 0 }

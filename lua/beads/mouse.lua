@@ -57,6 +57,12 @@ local function press_box(app, box, x, y)
 	if box.kind == "help" then
 		return overlays.tap_away(app)
 	end
+	for _, control in ipairs(app.cache.hits.controls or {}) do
+		if control.box == box and inside(control, x, y) then
+			app:overlay_key({ key = control.key })
+			return
+		end
+	end
 	-- The footer's row also holds the search field and the question of a confirm.
 	if hint(app, x, y) or y == app.cache.hits.foot then
 		return
@@ -101,7 +107,7 @@ local function press_list(app, x, y)
 		app:fold(not row.folded)
 	elseif hits.fold and x >= hits.fold.x1 and x <= hits.fold.x2 and row.kind ~= "run" and row.folded ~= nil then
 		app:fold(not row.folded)
-	elseif selected and not from_detail then
+	elseif (selected or app:sidebar()) and not from_detail then
 		app:open_detail()
 	end
 	if first then
@@ -157,7 +163,9 @@ local function press_header(app, x)
 			if hit.command ~= "escape" and app:focus() == "detail" then
 				app:leave_detail()
 			end
-			if hit.command == "toggle_view" then
+			if hit.command == "scope_picker" then
+				app:open_overlay("picker", { what = "scope" })
+			elseif hit.command == "toggle_view" then
 				-- It has a key, and is pressed as that; a scope has only its method.
 				local key = app.keymap:command(hit.command).keys[1]
 				if key then
@@ -174,13 +182,29 @@ end
 local function press(app, x, y)
 	app:input()
 	local box = app:overlay()
-	local panes = app.cache.hits.panes
+	local hits = app.cache.hits
+	local panes, drawer = hits.panes, hits.drawer
 	if box then
 		press_box(app, box, x, y)
 	elseif hint(app, x, y) then
 		return
 	elseif y == 1 then
 		press_header(app, x)
+	elseif inside(hits.clear_query, x, y) then
+		app:clear_search()
+	elseif hits.sections and hits.sections[y] and x <= hits.sections[y].x2 then
+		if drawer then
+			app:leave_detail()
+		end
+		app:select_section(hits.sections[y].key)
+	elseif drawer then
+		if inside(panes.detail, x, y) then
+			press_detail(app, y)
+		elseif y == drawer.y1 and x >= drawer.x1 and x <= drawer.back then
+			app.keymap:run(app, "escape", {})
+		elseif not inside(drawer, x, y) then
+			app:leave_detail()
+		end
 	elseif inside(panes.list, x, y) then
 		press_list(app, x, y)
 	elseif inside(panes.detail, x, y) then
@@ -198,12 +222,13 @@ local function wheel(app, x, y, dy)
 		end
 		return
 	end
-	local panes = app.cache.hits.panes
-	if inside(panes.list, x, y) then
-		local height = panes.list.y2 - panes.list.y1 + 1
-		hold(app, math.max(1, math.min(top_of(app) + dy, #app.cache.rows - height + 1)))
-	elseif inside(panes.detail, x, y) then
+	local hits = app.cache.hits
+	local panes, bounds = hits.panes, hits.list_bounds
+	if inside(panes.detail, x, y) then
 		app:scroll(dy)
+	elseif not hits.drawer and bounds and inside(panes.list, x, y) then
+		local height = panes.list.y2 - panes.list.y1 + 1
+		hold(app, math.max(bounds[1], math.min(top_of(app) + dy, bounds[2] - height + 1)))
 	end
 end
 

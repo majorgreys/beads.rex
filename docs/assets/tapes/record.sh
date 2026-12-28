@@ -1,11 +1,13 @@
 #!/bin/sh
-# Records the README animation with Cap (https://cap.so, open source): the demo in its popup over a shell, driven
+# Optional desktop capture with Cap (https://cap.so, open source); native.sh makes the README animation.
+# This records the demo in its popup over a shell, driven
 # by tour.sh in a Rex window of its own, filmed by Cap's CLI, put on a background with a shadow, and exported.
 #
 #   sh docs/assets/tapes/record.sh            record, then render
 #   sh docs/assets/tapes/record.sh render     render the last recording again
 #
-# Output: build/demo/beads-<appearance>.gif and .mp4, of the popup at one pixel for each point. The Cap project stays in build/demo/beads-<appearance>.cap;
+# Output: build/demo/beads-<appearance>.gif and .mp4 at the capture's native pixel scale.
+# The Cap project stays in build/demo/beads-<appearance>.cap;
 # open it in Cap to edit by hand.
 #
 # It opens a session named beads-demo, with a shell in an invented folder and the demo beside it, in a new window
@@ -125,7 +127,7 @@ print(json.dumps({"layout": {"block": {"flavor": "com.superlogical.terminal.shel
 
 	echo "record: filming window $id"
 	"$cap" record start --detach --window "$id" --window-only --path "$project" --fps 60 --no-keyboard \
-		--no-automations --duration "$max_seconds" >"$work/record.log" 2>&1 || {
+		--no-automations --video-bitrate 28 --duration "$max_seconds" >"$work/record.log" 2>&1 || {
 		cat "$work/record.log" >&2
 		fail "Cap did not start"
 	}

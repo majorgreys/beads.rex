@@ -1,4 +1,4 @@
- beads  demo  ▏Focus▕ Open  All  Closed                 6 ready
+ beads  demo  ▏Focus▕ Open  All  Closed            5 assignable
 ────────────────────────────────────────────────────────────────
  Needs you · 1
  ○ demo-h1     Bad [31mred[0m title second …                 P2
@@ -21,10 +21,10 @@
  updated 2 h ago
 
  Waiting on
-  ◐ demo-e1.2  Pour the slab  alex
+  › ◐ demo-e1.2  Pour the slab  alex
 
  Part of
-  ● demo-e1  Build the garden shed
+  › ● demo-e1  Build the garden shed
 
 ────────────────────────────────────────────────────────────────
  ↩ open · / search · b blocker · a claim · ? help   fresh · 4 s

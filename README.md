@@ -5,7 +5,7 @@ as a popup or a pane. It shows the issues of the project you are working in as a
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
 <p align="center">
-  <img alt="beads.rex opens in a popup over a shell in the demo project lighthouse. Focus shows what needs you, what is in progress, what is ready and what is blocked. The sections fold, a blocked issue opens, and b goes to the issue it waits on. A search for “lens” narrows the list. An issue is claimed and gets another status, and a new issue “Polish the brass” is created. Then the All and Open lists, a flat list and the tree, and the help." src="https://raw.githubusercontent.com/majorgreys/beads.rex/media/popup-light.gif" width="880">
+  <img alt="In the lighthouse demo, clicking Blocked changes the Focus list. Clicking an issue opens its detail, and Enter follows its blocker. Search keeps the five sections in place and counts the matches. A task is claimed and a new issue named Polish the brass is created and opened." src="docs/assets/popup-light.webp" width="880">
 </p>
 
 Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time: the list, then the issue.
@@ -61,7 +61,7 @@ Options go after `sh -s --`, as in `curl -fsSL …/install.sh | sh -s -- --key a
 | `--from PATH` | uses a checkout that you keep yourself, where it is, in place of the release |
 | `--bd PATH` | checks that bd, and writes it into `setup({ bd = "PATH" })`, also into lines that are there already |
 | `--key CHORD` | binds that key in place of `alt+cmd+b`, in lines that it adds; lines that are there keep theirs |
-| `--uninstall` | removes the lines between the marks, the link, and the release checkout unless it has changes of yours (never a checkout of `--from`). `init.lua` itself stays, also when it is empty then. If it passed `rex config check` with the lines and fails without them, it is put back as it was |
+| `--uninstall` | removes the marked lines and the link and clean release checkout this installer recorded creating. Manual links, unrecorded older installs, and any checkout with local changes stay. `init.lua` stays, and its old contents are restored if removing the lines makes `rex config check` fail |
 
 To remove it:
 
@@ -152,8 +152,14 @@ The viewer starts on Focus. It shows every issue that is not closed once, in the
 A section with no issue is left out. A row says on its right what the issue waits on, such as `← proj-12`, or else
 who has it, how many children are open, or its type. A search unfolds every section.
 
-The cursor can stand on a heading. `h` on an issue goes to its heading, `h` on a heading folds it, `l` unfolds it
-or goes to its first issue, and `↩` or a tap folds or unfolds it. `Z` folds or unfolds all of them.
+A wide Focus popup puts sections in a sidebar and shows one section at a time. Click a section to browse it,
+then click an issue or press `↩` to open it. Detail opens over the list at 100×22 or larger; in a smaller
+sidebar popup it takes the block until you go back. In the overlay, clicking another section switches to it in
+one step. `h` goes to the sidebar and `l` enters the section. Search keeps the sections in place and separates
+the matches in the current section from the total.
+
+In the ordinary list, the cursor can stand on a heading. `h` on an issue goes to its heading, `h` on a heading
+folds it, `l` unfolds it or goes to its first issue, and `↩` or a tap folds or unfolds it. `Z` folds or unfolds all.
 
 The detail of an issue with open blockers lists them under "Waiting on", above the description, and `b` goes to the
 first one. Where the list is all there is, a line at its foot says `<id>  waits on <id>`. `t` shows the selected
@@ -241,7 +247,8 @@ reason and no question.
 | `⌫` | back |
 
 The mouse selects a row, presses a hint of the footer, a scope or the view's name in the header, and scrolls what
-is under it. A tap on a phone is a press.
+is under it. On a narrow screen the scope chevron opens a picker; Search has Done and Clear controls, and More
+holds the issue actions. The touch controls are laid out for at least 22 columns. A tap on a phone is a press.
 
 ## Settings
 
@@ -284,8 +291,11 @@ The names of the commands for `keys` are the method names that `rex block inspec
   that bd is already running is never cut short for the time it waited.
 - If the helper cannot run, the viewer says `slow mode` in the footer and runs bd itself. Then a read or a write
   holds the keys until bd answers. `r` tries the helper again.
+- Before an issue write, the viewer checks that bd returns the exact ID. Close, reopen, status and priority
+  also use bd's revision guard. A CLI/backend without that guard will refuse those changes. Stock bd does not
+  offer a general atomic exact-ID-only option; Claim gets the exact-ID check but cannot use the revision flag.
 - A write that got no answer in time may still have happened. The viewer says so and reads the issue again. It
-  never sends a write twice.
+  never sends a write twice. A definite refusal leaves a typed close reason or new-issue draft available to edit.
 - A write that you made just before you closed the viewer is still sent, also when it was waiting behind a read.
   What bd answered is then in Rex's log, since there is no footer left to say it. Reloading the config or
   stopping Rex ends the helper, and a write that was still waiting then is lost.
@@ -316,6 +326,9 @@ them touches a Rex server or a beads project.
 
 `tests/smoke.sh` is run by hand. It drives the viewer on a Rex server in a container, with a real bd on a
 throwaway project; its first lines say what it needs.
+
+`sh docs/assets/tapes/native.sh` re-records the demo from an isolated Rex server at 2× pixel density. It writes
+an MP4 and a lossless animated WebP in `build/demo/`; the README uses `docs/assets/popup-light.webp`.
 
 To work on the plugin in Rex, install it with `sh install.sh --from .` and run `rex config reload` after a change.
 

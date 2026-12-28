@@ -369,12 +369,12 @@ local function test_focus_reason_column()
 		by_key[row.key] = row
 	end
 	local opts = { store = s, flat = true, focus = true }
-	local layout = paint.layout(rows, 1, #rows, 52, opts)
+	local layout = paint.layout(rows, 1, #rows, 58, opts)
 	eq(layout.type_width, 0, "no type column")
 	eq(layout.reason_width, 13, "epic · 3 open")
 	opts.layout = layout
 	local function row(key)
-		return paint.row(by_key[key], 52, opts)
+		return paint.row(by_key[key], 58, opts)
 	end
 	local function line(mark, id, blocked, title, reason, priority)
 		return " "
@@ -384,7 +384,7 @@ local function test_focus_reason_column()
 			.. " "
 			.. blocked
 			.. " "
-			.. pad(title, 17)
+			.. pad(title, 23)
 			.. "  "
 			.. pad(reason, 13)
 			.. "  "
@@ -396,12 +396,15 @@ local function test_focus_reason_column()
 	eq(text_of(row("demo-r2")), line("●", "demo-r2", " ", "Clean the gutters", "", "P3"))
 	eq(look_of(row("demo-e1.3"), "← demo-e1.2"), "fg:1")
 	eq(look_of(row("demo-e1.2"), "alex"), "dim")
+	opts.layout = paint.layout(rows, 1, #rows, 52, opts)
+	eq(opts.layout.reason_width, 7, "ordinary titles keep their budget at 52 columns")
+	assert(text_of(paint.row(by_key["demo-e1.3"], 52, opts)):find("← e1.2", 1, true))
 	-- Alone, a row lays itself out.
 	opts.layout = nil
 	starts(text_of(row("demo-r1")), " ● demo-r1   Fix the water butt")
 	assert(text_of(row("demo-r1")):find("  bug  P2 $"))
 
-	eq(paint.layout(rows, 1, #rows, 40, opts).reason_width, 13)
+	eq(paint.layout(rows, 1, #rows, 40, opts).reason_width, 0)
 	eq(paint.layout(rows, 1, #rows, 39, opts).reason_width, 0)
 	local narrow = { store = s, flat = true, focus = true, narrow = true }
 	eq(paint.layout(rows, 1, #rows, 52, narrow).reason_width, 0)

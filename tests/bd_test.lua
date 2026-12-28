@@ -125,6 +125,24 @@ function tests.test_write_argv_exact()
 	end
 end
 
+function tests.test_write_preparation()
+	local c, sent = client()
+	c:set_priority(project, "t-1", 3, none)
+	local check = sent[1].prepare
+	argv(check.args, { "show", "t-1", "--readonly", "--json" })
+	local args, refusal = check.finish(ran(0, '[{"id":"t-12","revision":"2"}]'))
+	eq(args, nil, "an abbreviated ID never gets a write")
+	eq(refusal.error, "wrong_id")
+	eq(refusal.may_have_run, false)
+	args = assert(check.finish(ran(0, '[{"id":"t-1","revision":"9223372036854775807"}]')))
+	argv(args, { "update", "t-1", "-p", "3", "--json", "--if-revision=9223372036854775807" })
+	args = assert(check.finish(ran(0, '[{"id":"t-1","revision":"-3920103489488982683"}]')))
+	eq(args[#args], "--if-revision=-3920103489488982683")
+	args, refusal = check.finish(ran(0, '[{"id":"t-1"}]'))
+	eq(args, nil)
+	eq(refusal.error, "refused")
+end
+
 function tests.test_timeouts()
 	local c, sent = client()
 	c:version(project, none)

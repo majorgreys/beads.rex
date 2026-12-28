@@ -45,7 +45,9 @@ LOG_ONLY='if not beads_ok then rex.log("error", "beads.rex did not load: " .. to
 config=${REX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/rex/init.lua}
 folder=$(dirname "$config")
 link=$folder/beads
+link_record=$folder/.beads.rex-link
 checkout=${XDG_DATA_HOME:-$HOME/.local/share}/rex/beads.rex
+checkout_record=$checkout/.git/beads.rex-install
 
 fail() {
 	printf 'beads.rex: %s\n' "$*" >&2
@@ -144,18 +146,22 @@ check_bd() {
 	fi
 }
 
-# A link of ours points at a lua/beads folder, of the release or of a checkout given with --from.
+# A path ending in lua/beads is not evidence that the installer made a link. Record its target alongside it.
 is_our_link() {
-	[ -L "$link" ] || return 1
-	case $(readlink "$link") in
-	*/lua/beads) return 0 ;;
-	esac
-	return 1
+	[ -L "$link" ] && [ -f "$link_record" ] && [ ! -L "$link_record" ] &&
+		[ "$(readlink "$link")" = "$(cat "$link_record")" ]
 }
 
-# A checkout of ours is a git repository with the plugin's module in it, wherever it was fetched from.
-is_our_checkout() {
-	[ -d "$checkout/.git" ] && grep -qF "$PLUGIN" "$checkout/lua/beads/init.lua" 2>/dev/null
+is_checkout() {
+	[ ! -L "$checkout" ] && [ -d "$checkout/.git" ] && [ ! -L "$checkout/.git" ] &&
+		grep -qF "$PLUGIN" "$checkout/lua/beads/init.lua" 2>/dev/null
+}
+
+has_local_changes() {
+	# Do not treat a failed Git command as a clean checkout.
+	changes=$(git -C "$checkout" status --porcelain "$@") || return 0
+	commits=$(git -C "$checkout" log HEAD --branches --not --remotes --tags --oneline) || return 0
+	[ -n "$changes" ] || [ -n "$commits" ]
 }
 
 has_marks() {
@@ -170,9 +176,11 @@ check_places() {
 		fail "$folder/beads.lua is something else. Move it away and run this again."
 	fi
 	if { [ -e "$link" ] || [ -L "$link" ]; } && ! is_our_link; then
-		fail "$link is something else. Move it away and run this again."
+		if [ ! -L "$link" ] || [ "$(readlink "$link")" != "$target" ]; then
+			fail "$link is something else, not an installer-created link. Move it away or use --from with its checkout."
+		fi
 	fi
-	if [ -z "$from" ] && [ -e "$checkout" ] && ! is_our_checkout; then
+	if [ -z "$from" ] && { [ -e "$checkout" ] || [ -L "$checkout" ]; } && ! is_checkout; then
 		fail "$checkout is not a checkout of beads.rex. Move it away and run this again."
 	fi
 }
@@ -209,14 +217,15 @@ fetch() {
 	release=$(printf '%s\n' "$tags" | sed -n '1s|.*refs/tags/||p')
 	[ -n "$release" ] || fail "$REPO has no release yet."
 	if [ -d "$checkout" ]; then
-		old_head=$(git -C "$checkout" rev-parse HEAD) || fail "$checkout could not be read."
-		git -C "$checkout" fetch --quiet origin "refs/tags/$release:refs/tags/$release" ||
-			fail "$checkout could not be updated."
-		if [ -n "$(git -C "$checkout" status --porcelain)" ] ||
-			[ -n "$(git -C "$checkout" log HEAD --not --remotes --tags --oneline)" ]; then
+		if has_local_changes; then
 			fail "$checkout has changes of yours, so it stays as it is."
 		fi
-		git -C "$checkout" checkout --quiet --detach "$release" || fail "$checkout could not be updated."
+		old_head=$(git -C "$checkout" rev-parse HEAD) || fail "$checkout could not be read."
+		old_branch=$(git -C "$checkout" symbolic-ref --quiet --short HEAD || true)
+		git -C "$checkout" fetch --quiet origin "refs/tags/$release:refs/tags/$release" ||
+			fail "$checkout could not be updated."
+		moving_checkout=yes
+		git -C "$checkout" checkout --quiet --no-overwrite-ignore --detach "$release" || fail "$checkout could not be updated."
 	else
 		made_checkout=yes
 		mkdir -p "$(dirname "$checkout")"
@@ -337,16 +346,22 @@ put_back() {
 	else
 		rm -f "$config"
 	fi
-	if [ -n "$old_target" ]; then
-		ln -sfn "$old_target" "$link"
-	else
-		rm -f "$link"
+	if [ -n "$link_changed" ]; then
+		if [ -n "$old_target" ]; then
+			ln -sfn "$old_target" "$link"
+			printf '%s\n' "$old_target" >"$link_record"
+		else
+			rm -f "$link" "$link_record"
+		fi
 	fi
 	if [ -n "$made_checkout" ]; then
 		rm -rf "$checkout"
-	elif [ -n "$old_head" ]; then
-		git -C "$checkout" checkout --quiet --detach "$old_head" ||
-			echo "beads.rex: $checkout could not be put back to $old_head." >&2
+	elif [ -n "$moving_checkout" ]; then
+		if [ -n "$old_branch" ]; then
+			git -C "$checkout" checkout --quiet "$old_branch"
+		else
+			git -C "$checkout" checkout --quiet --detach "$old_head"
+		fi || echo "beads.rex: $checkout could not be put back to ${old_branch:-$old_head}." >&2
 	fi
 }
 
@@ -376,13 +391,13 @@ install() {
 	fi
 	check_rex
 	check_bd
-	check_places
 	if [ -n "$from" ]; then
 		[ -f "$from/lua/beads/init.lua" ] || fail "$from has no lua/beads: it is not a checkout of beads.rex."
 		target=$(cd "$from" && pwd -P)/lua/beads
 	else
 		target=$checkout/lua/beads
 	fi
+	check_places
 
 	if [ -e "$config" ]; then
 		had_config=yes
@@ -405,7 +420,13 @@ install() {
 		fetch
 	fi
 	mkdir -p "$folder"
-	ln -sfn "$target" "$link"
+	if [ ! -L "$link" ] || [ "$(readlink "$link")" != "$target" ]; then
+		if [ -e "$link_record" ] || [ -L "$link_record" ]; then
+			[ -n "$old_target" ] || fail "$link_record is not the record of the current link. Move it away first."
+		fi
+		link_changed=yes
+		ln -sfn "$target" "$link"
+	fi
 	add_lines
 
 	if ! config_checks; then
@@ -417,6 +438,12 @@ install() {
 	if ! grep -qF "$PLUGIN: Lua module" "$tmp/check"; then
 		grep -i 'warning' "$tmp/check" >&2 || true
 		fail "rex config check does not list the plugin $PLUGIN, so $config and $link are as they were."
+	fi
+	if [ -n "$link_changed" ]; then
+		printf '%s\n' "$target" >"$link_record"
+	fi
+	if [ -n "$made_checkout" ]; then
+		printf '%s\n' "$PLUGIN" >"$checkout_record"
 	fi
 	in_flight=
 	echo "Now choose Reload Config in Rex's command palette, or run: rex config reload"
@@ -457,16 +484,17 @@ uninstall() {
 		echo "Removed the installer's lines from $config."
 	fi
 	if is_our_link; then
-		rm "$link"
+		rm "$link" "$link_record"
 		echo "Removed $link."
+	elif [ -L "$link" ]; then
+		echo "$link is not recorded as an installer-created link, so it stays."
 	fi
-	if [ -d "$checkout/.git" ] && is_our_checkout; then
-		if [ -z "$(git -C "$checkout" status --porcelain)" ] &&
-			[ -z "$(git -C "$checkout" log HEAD --not --remotes --tags --oneline)" ]; then
+	if is_checkout && [ ! -L "$checkout_record" ] && grep -qxF "$PLUGIN" "$checkout_record" 2>/dev/null; then
+		if has_local_changes --ignored || git -C "$checkout" symbolic-ref --quiet HEAD >/dev/null; then
+			echo "$checkout has changes of yours, so it stays."
+		else
 			rm -rf "$checkout"
 			echo "Removed $checkout."
-		else
-			echo "$checkout has changes of yours, so it stays."
 		fi
 	fi
 	if grep -n 'beads' "$config" 2>/dev/null; then
@@ -503,7 +531,10 @@ main() {
 	in_flight=
 	had_config=
 	old_target=
+	link_changed=
 	old_head=
+	old_branch=
+	moving_checkout=
 	made_checkout=
 	trap finish EXIT
 	trap 'exit 129' HUP

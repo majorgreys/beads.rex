@@ -1,4 +1,4 @@
- beads  demo  ▏Focus▕ Open  All  Closed   1 doing · 6 ready · 2 blocked
+ beads  demo  ▏Focus▕ Open  All  Closed                    5 assignable
 ────────────────────────────────────────────────────────────────────────
  In progress · 1
  ◐ demo-e1.2   Pour the slab                          alex           P1

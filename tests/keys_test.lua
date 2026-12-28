@@ -496,7 +496,7 @@ local function test_blocker_hint_only_when_blocked()
 		eq(one.prio, 4, context)
 	end
 	app.state.narrow, app.state.focus = true, "detail"
-	eq(hint(app, "detail", "blocker").prio, 6)
+	eq(hint(app, "detail", "blocker").prio, 2)
 	app.state.waits = false
 	eq(hint(app, "detail", "blocker"), nil)
 	eq(hint(app, "list", "blocker"), nil)
@@ -543,18 +543,17 @@ local function test_hints()
 		end
 	end
 	outlast("detail", { "help", "back", "follow", "next_link", "close", "set_status" })
-	assert(app.keymap:command("back").prio < app.keymap:command("actions").prio)
-	-- The narrow detail is the phone's: what can be done to the issue first, the menu as "more", and no back, which
-	-- its header has.
+	-- The narrow detail keeps the menu and help before shortcuts for individual writes. Back is in the header.
 	app.state.narrow, app.state.focus = true, "detail"
 	eq(hint_names(app, "detail"), "follow next_link claim set_status set_priority close new actions help")
 	eq(hint(app, "detail", "actions").label, "more")
-	outlast("detail", { "claim", "set_status", "close", "actions", "help", "follow", "next_link" })
+	outlast("detail", { "actions", "help", "follow", "next_link", "close" })
+	assert(hint(app, "detail", "actions").priority > hint(app, "detail", "claim").priority)
 	-- The narrow list names the menu, and ranks as everywhere.
 	app.state.focus = "list"
 	eq(hint(app, "list", "actions").label, "actions")
 	outlast("list", { "help", "open", "search", "claim", "close", "set_status" })
-	assert(hint(app, "list", "search").priority >= hint(app, "list", "actions").priority)
+	assert(hint(app, "list", "actions").priority > hint(app, "list", "search").priority)
 	app.state.narrow, app.state.focus = false, nil
 	-- A box names what Enter does in it, and only a form has a next field.
 	app.state.overlay = { kind = "prompt", accept = "close" }

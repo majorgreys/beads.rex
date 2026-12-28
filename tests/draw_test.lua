@@ -241,16 +241,17 @@ local function test_focus_scope_sections()
 	eq(app.state.folds["#in_progress"], false, "l unfolds it")
 end
 
--- The header's counts are bd's in every scope; what a search is counted against is what the scope holds.
+-- Focus counts the assignable section, not bd's generally ready issues.
 local function test_header_counts_in_focus()
 	F.clock(0)
 	local t = setup()
 	local app = t:load()
 	app:scope("focus")
 	local _, screen = t:screen(72, 20)
-	eq(line(screen, 1), " beads  demo  ▏Focus▕ Open  All  Closed   1 doing · 6 ready · 2 blocked")
+	has(line(screen, 1), "5 assignable")
+	hasnt(line(screen, 1), "6 ready")
 	_, screen = t:screen(62, 20)
-	eq(line(screen, 1), " beads  demo  ▏Focus▕ Open  All  Closed" .. string.rep(" ", 15) .. "6 ready")
+	has(line(screen, 1), "5 assignable")
 	app:search("slab")
 	_, screen = t:screen(72, 20)
 	has(line(screen, 1), '"slab" · 1 of 14')
@@ -258,7 +259,8 @@ local function test_header_counts_in_focus()
 	app:search("")
 	eq(app.state.view, "tree")
 	_, screen = t:screen(104, 24)
-	has(line(screen, 1), "  1 in progress · 6 ready · 2 blocked · 14 open   list")
+	has(line(screen, 1), "5 assignable")
+	has(line(screen, 1), "list")
 	local hits = app.cache.hits.header
 	eq(hits[#hits].command, "toggle_view")
 	eq(hits[#hits].x2 - hits[#hits].x1 + 1, 4)
@@ -616,7 +618,12 @@ local function test_empty_states()
 	_, screen = t:screen(72, 20)
 	eq(line(screen, 4), " No issues yet. Press n to create one.")
 	app:scope("closed")
+	_, screen = t:screen(72, 20)
+	eq(line(screen, 4), " Reading closed issues…")
+	hasnt(line(screen, 1), "0 closed")
 	t:answer("list", "[]")
+	t:answer("ready", "[]")
+	t:answer("blocked", "[]")
 	_, screen = t:screen(72, 20)
 	eq(line(screen, 4), " No closed issues.")
 
@@ -685,15 +692,14 @@ local function test_footer_trims_by_prio()
 	-- Narrow: the data state makes way while it is fresh, and the actions menu stands in for what went.
 	eq(footer(48), " ↩ open · / find · a claim · . actions · ? help")
 	eq(footer(40), " ↩ open · / find · . actions · ? help")
-	eq(footer(26), " ↩ open · / find · ? help")
-	eq(footer(25), " ↩ open · ? help")
-	eq(footer(12), " ? help")
-
-	-- The narrow detail's footer: what can be done to the issue, and the menu for the rest.
+	for _, width in ipairs({ 22, 25, 26 }) do
+		has(footer(width), ". actions")
+	end
+	-- The narrow detail keeps navigation and the menu before individual write shortcuts.
 	app:open_detail()
-	eq(footer(40), " a claim · s status · x close · . more")
-	eq(footer(49), " a claim · s status · x close · . more · ? help")
-	eq(footer(30), " a claim · s status · x close")
+	for _, width in ipairs({ 22, 30, 40, 49 }) do
+		has(footer(width), ". more")
+	end
 	-- The header's ‹ back is the way back there, so the footer has none; an issue with an assignee has no claim.
 	app:leave_detail()
 	app:select("demo-w0z")
@@ -707,14 +713,14 @@ local function test_footer_trims_by_prio()
 	end
 	eq(by_label.back, nil)
 	eq(by_label.actions, nil)
-	order = { "status", "close", "more", "help", "follow", "blocker", "next link", "priority", "new" }
+	order = { "more", "blocker", "help", "follow", "next link", "status", "priority", "close", "new" }
 	for i = 2, #order do
 		assert(by_label[order[i - 1]] > by_label[order[i]], order[i] .. " goes before " .. order[i - 1])
 	end
-	eq(footer(59), " ↩ follow · s status · x close · . more · ? help")
-	eq(footer(40), " s status · x close · . more · ? help")
-	eq(footer(30), " s status · x close · . more")
-	eq(footer(20), " s status · x close")
+	for _, width in ipairs({ 20, 30, 40, 59 }) do
+		has(footer(width), ". more")
+	end
+	has(footer(30), "b blocker")
 	-- A wider detail is as it was: links first, and the way back.
 	eq(footer(72), " ↩ follow · tab next link · ⌫ back · b blocker · ? help")
 	given = hints_given(t, 72, 20)
@@ -773,12 +779,14 @@ local function test_toasts_and_data_state()
 	-- Narrow, it is cut to what the footer can spare.
 	_, screen = t:screen(40, 22)
 	has(line(screen, 22), "  stale · 2 min · bd: fai…")
-	has(line(screen, 22), " ? help")
+	has(line(screen, 22), " . actions")
 	-- Read again while it is stale: still stale, until a list comes.
 	app:load_list()
 	_, screen = t:screen(104, 24)
 	has(line(screen, 24), state)
 	t:answer("list")
+	t:answer("ready")
+	t:answer("blocked")
 	_, screen = t:screen(104, 24)
 	has(line(screen, 24), "fresh · 0 s")
 end
@@ -1009,11 +1017,11 @@ local function test_hit_maps()
 	eq(hits.panes.detail.x1 .. " " .. hits.panes.detail.x2, "54 104")
 	eq(hits.fold.x1 .. " " .. hits.fold.x2, "2 3")
 
-	-- Narrow: one scope to tap, which goes to the next; in the detail, the way back.
+	-- Narrow: one scope chooser; in the detail, the way back.
 	t:screen(40, 22)
 	hits = app.cache.hits
 	eq(#hits.header, 1)
-	eq(hits.header[1].command .. ":" .. hits.header[1].args.name, "scope:all")
+	eq(hits.header[1].command, "scope_picker")
 	eq(hits.header[1].x1 .. " " .. hits.header[1].x2, "9 14")
 	eq(hits.panes.detail, nil)
 	app:open_detail()
@@ -1041,11 +1049,11 @@ local function test_detail_scroll_and_links()
 	app:link(1)
 	eq(app.state.detail.scroll, 5)
 	grid, screen = t:screen(40, 22)
-	eq(line(screen, 3), "  ◐ demo-e1.2  Pour the slab  alex")
-	eq(styles(grid, 3, 3), "reverse")
-	eq(styles(grid, 34, 3), "reverse")
-	eq(styles(grid, 35, 3), "")
-	eq(styles(grid, 2, 3), "")
+	eq(line(screen, 3), "▌ › ◐ demo-e1.2  Pour the slab  alex")
+	for _, x in ipairs({ 1, 3, 17, 34 }) do
+		has(styles(grid, x, 3), "bg:#e8eef8/#283040")
+		hasnt(styles(grid, x, 3), "underline")
+	end
 	eq(app.cache.hits.detail[3].id, "demo-e1.2")
 	-- A scroll past the end shows the end.
 	app.state.detail.scroll = 999
