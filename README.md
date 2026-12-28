@@ -274,30 +274,54 @@ The names of the commands for `keys` are the method names that `rex block inspec
 
 ### A read copy
 
-When the project's Dolt server is far away, each read waits on it. A read copy is a second `.beads` folder that
-follows the project's Dolt remote, so that reads stay on your machine:
+If reads from the project's database are slow, beads.rex can read a local Dolt clone and still send issue writes
+to the original project. This is optional: it needs a **Dolt remote** that already holds the project's data.
+A Git remote or the address of a Dolt SQL server is not a substitute.
+
+**Set up the copy.** Use stock `bd` 1.4.1 or newer on the machine running Rex Server. In the original project,
+`bd dolt remote list` shows the Dolt remote URLs. Use the URL your project pushes to. If it needs credentials,
+make sure they're available to `bd` when Rex Server runs it. If your shell normally uses a wrapper around `bd`,
+use the stock binary for these commands and set `bd = "/absolute/path/to/bd"` in `setup()`.
+
+```sh
+project="$HOME/src/shed"                       # original Beads project
+copy="$HOME/.local/share/shed-copy"             # new, empty directory
+remote='https://doltremote.example/shed'         # replace with your project's Dolt remote URL
+prefix=shed                                    # use your project's issue prefix
+
+mkdir -p "$copy"
+git init -q "$copy"
+(cd "$copy" && bd init --non-interactive --stealth --skip-agents --skip-hooks --prefix "$prefix" --remote "$remote")
+
+bd -C "$project" context --readonly --json
+bd -C "$copy" context --readonly --json         # both must show the same non-empty project_id
+bd -C "$copy" dolt pull                         # check that the copy can pull
+```
+
+Use `init --remote`, not `bootstrap`: stock bd 1.4.1 can bootstrap a readable copy without reporting its
+`project_id`. The viewer won't send issue writes unless the two IDs match. If you already made such a copy,
+clone into a new directory with the command above and point Rex to it rather than editing the IDs.
+
+Add this inside your existing `require("beads").setup({ … })` options, substitute your paths, and reload Rex:
 
 ```lua
 projects = {
   shed = { dir = "~/src/shed", read_beads_dir = "~/.local/share/shed-copy/.beads" },
-}
+},
 ```
 
-- Make it with `bd bootstrap` in a folder whose `.beads/config.yaml` names the remote as `sync.remote`. Not with
-  `bd init --remote`, whose own first commit turns every later pull into a merge.
-- The viewer reads the copy and writes to the project as ever. It never writes to the copy.
-- It pulls the copy (`bd dolt pull`) every `pull` seconds while a viewer of it is open, after each of its own
-  writes, and on `r`. A read waits while a pull runs.
-- The footer says `copy · 40 s`: the copy's age since the last pull that worked, and what the last one said if it
-  failed.
-- Writes wait until the copy has been checked to be the same project as the project itself, by bd's project ID.
-- A copy that cannot be read, or that holds another project, is set aside, and the viewer says so and reads the
-  project. `r` tries the copy again.
-- A block opened on a folder uses the copy of the project whose `dir` holds that folder.
-- Pulls come with the polls: with `poll = false` the copy is pulled only after a write and on `r`.
-- bd has every piece of this but no name for it. Keep the copy's bd at the version that writes to the project, and
-  give the copy no `dolt.local-only`, which turns pulls off. Every read the viewer makes is `--readonly`, which keeps
-  bd from committing in the copy (`bd ready` otherwise wakes deferred issues and commits that).
+**Use it.** Open Beads from a pane in the original project (or open the named project `shed`). The footer shows
+`copy` and the time since the last successful pull, or why a pull failed. If the copy is unreadable or belongs to
+another project, the viewer falls back to the original project; press `r` to retry the copy.
+
+- The viewer uses `--readonly` for reads and sends issue writes only to the original project. Use the copy only
+  for reads and pulls; don't edit issues there or enable `dolt.local-only`, which disables pulls.
+- The viewer runs `bd dolt pull` in the copy every `pull` seconds (60 by default) while it is polling, after a
+  successful viewer write, and on `r`. With `poll = false`, there are no scheduled pulls. Set `pull = false`
+  if another process will update the copy.
+- **A pull only sees changes that have been pushed.** Stock `bd` does not auto-push by default, and beads.rex
+  doesn't run `bd dolt push`. If your project doesn't already publish its changes, run it in the original project
+  (naming its remote if needed), then press `r`. Otherwise a successful write can still look out of date in the copy.
 
 ## Tested with
 
@@ -353,7 +377,8 @@ fake bd, and `tests/install_test.sh` runs the installer in throwaway homes with 
 them touches a Rex server or a beads project.
 
 `tests/smoke.sh` is run by hand. It drives the viewer on a Rex server in a container, with a real bd on a
-throwaway project; its first lines say what it needs.
+throwaway project. `sh tests/read_copy_smoke.sh` checks the read-copy workflow with stock bd, a local `file://`
+Dolt remote and an isolated Rex server. The first lines of each script say what it needs.
 
 `sh docs/assets/tapes/native.sh` re-records the demo from an isolated Rex server at 2× pixel density. It writes
 an MP4 and a lossless animated WebP in `build/demo/`; the README uses `docs/assets/popup-light.webp`.
