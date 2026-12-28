@@ -17,6 +17,7 @@ local ORDER = {
 	"layout",
 	"poll",
 	"cache",
+	"pull",
 	"keys",
 	"popup",
 	"pane",
@@ -34,6 +35,8 @@ local function defaults()
 		poll = { focused = 5, unfocused = 15, idle = 60 },
 		-- Seconds that what a viewer read is drawn by the next one to open, while that one reads bd again.
 		cache = 600,
+		-- Seconds between two pulls of a project's read copy while a viewer of it is open.
+		pull = 60,
 		keys = {},
 		popup = { placement = "center", size = { width = 0.85, height = 0.85 } },
 		pane = { placement = "right", size = { width = 64 } },
@@ -153,7 +156,9 @@ end
 
 function CHECKS.projects(value, _, say)
 	if type(value) ~= "table" then
-		return say("projects: want a table of name = { dir = , beads_dir = }, not " .. tostring(value))
+		return say(
+			"projects: want a table of name = { dir = , beads_dir = , read_beads_dir = }, not " .. tostring(value)
+		)
 	end
 	local projects = {}
 	for _, name in ipairs(sorted(value)) do
@@ -161,7 +166,7 @@ function CHECKS.projects(value, _, say)
 		local project, good = {}, type(name) == "string" and type(given) == "table"
 		for _, field in ipairs(good and sorted(given) or {}) do
 			local folder = expand(given[field])
-			if field ~= "dir" and field ~= "beads_dir" then
+			if field ~= "dir" and field ~= "beads_dir" and field ~= "read_beads_dir" then
 				say(("%s has no option %q"):format(path, tostring(field)))
 				good = false
 			elseif type(folder) ~= "string" or folder:sub(1, 1) ~= "/" then
@@ -171,7 +176,7 @@ function CHECKS.projects(value, _, say)
 				project[field] = folder
 			end
 		end
-		if good and not next(project) or type(name) ~= "string" or type(given) ~= "table" then
+		if good and not (project.dir or project.beads_dir) or type(name) ~= "string" or type(given) ~= "table" then
 			say(path .. ": want a table with a dir or a beads_dir")
 		elseif good then
 			projects[name] = project
@@ -242,6 +247,13 @@ function CHECKS.cache(value, _, say)
 		return value
 	end
 	return say("cache: want false or a number of seconds above 0, not " .. tostring(value))
+end
+
+function CHECKS.pull(value, _, say)
+	if value == false or positive(value) then
+		return value
+	end
+	return say("pull: want false or a number of seconds above 0, not " .. tostring(value))
 end
 
 -- The key table says what is wrong with a key, and leaves the command with the keys it had: the app builds the

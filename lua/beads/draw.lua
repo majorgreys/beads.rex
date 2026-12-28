@@ -555,6 +555,18 @@ local function data_state(view)
 		said, role = "cached · " .. age, "warn"
 	elseif cache.inflight.list or cache.staged then
 		said, role = "reading…", "dim"
+	elseif view.app.copy_state and view.app:copy_state() then
+		-- Read from a copy: its age is that of its last pull.
+		local copy = view.app:copy_state()
+		if copy.failed then
+			age = cache.fetched_at and view.app:age() or nil
+			said, role = ("copy%s · pull: %s"):format(age and " · " .. age or "", copy.failed), "warn"
+		elseif cache.fetched_at then
+			age = view.app:age()
+			said, role = "copy · " .. age, "dim"
+		elseif cache.loaded then
+			said, role = copy.pulling and "copy · pulling…" or "copy", "dim"
+		end
 	elseif cache.fetched_at then
 		age = view.app:age()
 		said, role = "fresh · " .. age, "dim"

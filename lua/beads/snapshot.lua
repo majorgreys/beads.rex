@@ -20,9 +20,14 @@ function M.new(clock)
 	}, Snapshot)
 end
 
--- The project's key: the folder bd runs in and the .beads it is told of, both as resolved.
+-- The project's key: the folder bd runs in and the .beads it is told of, both as resolved, and the read copy that
+-- its reads come from, so that what a copy said and what the project said are not taken for each other.
 function M.key(project)
-	return tostring(project.dir) .. "\0" .. tostring(project.beads_dir or "")
+	return tostring(project.dir)
+		.. "\0"
+		.. tostring(project.beads_dir or "")
+		.. "\0"
+		.. tostring(project.read_beads_dir or "")
 end
 
 local function piece_name(name, all)

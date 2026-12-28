@@ -74,7 +74,12 @@ local function setup(opts)
 		t.sent[#t.sent + 1] = req
 		return "t" .. #t.sent
 	end
-	t.app = App.of(block, { settings = settings, helper = opts.helper, runner = not opts.helper and runner or nil })
+	t.app = App.of(block, {
+		settings = settings,
+		helper = opts.helper,
+		runner = not opts.helper and runner or nil,
+		copies = {},
+	})
 	return t
 end
 
@@ -1314,6 +1319,36 @@ local function test_focus_draw_budget()
 	assert(best < 0.02, ("the draw took %.1f ms"):format(best * 1000))
 end
 
+local function test_footer_of_a_read_copy()
+	F.clock(0)
+	local t = setup({ settings = { projects = { demo = { dir = "/work/demo", read_beads_dir = "/copies/demo" } } } })
+	t:load()
+	local _, screen = t:screen(72, 20)
+	eq(
+		line(screen, 20):match("%S.*$"):match("copy.*$"),
+		"copy · pulling…",
+		"before the first pull its age is not known"
+	)
+	t:answer("context")
+	t:answer("dolt", "Pull complete.\n")
+	t:answer("list")
+	t:answer("ready")
+	t:answer("blocked")
+	F.advance(4)
+	_, screen = t:screen(72, 20)
+	eq(line(screen, 20):match("copy.*$"), "copy · 4 s", "as old as its last pull")
+	t.app:refresh()
+	t:answer("list")
+	t:answer("ready")
+	t:answer("blocked")
+	t:answer("dolt", ran(1, "", "Error: remote unreachable"))
+	t:answer("list")
+	t:answer("ready")
+	t:answer("blocked")
+	_, screen = t:screen(72, 20)
+	eq(line(screen, 20):match("copy.*$"), "copy · 4 s · pull: remote unreachable", "the age of the pull that worked")
+end
+
 test_golden_wide()
 test_golden_medium()
 test_golden_narrow()
@@ -1335,6 +1370,7 @@ test_closed_bar_keeps_its_gap()
 test_empty_states()
 test_footer_trims_by_prio()
 test_toasts_and_data_state()
+test_footer_of_a_read_copy()
 test_wide_chars_align()
 test_selection_band()
 test_rules_and_focus()

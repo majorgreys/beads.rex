@@ -15,6 +15,8 @@ local M = {}
 M.valid_id = issue.valid_id
 
 local SLOW, QUICK = 15, 10 -- seconds: a first load, a manual refresh and a write; a poll and a show
+-- Seconds for a pull of the read copy, which reaches the remote. It takes 2 s or so; every read waits behind it.
+local PULL = 10
 
 -- Results
 
@@ -257,13 +259,22 @@ local function refuse(cb, message)
 	cb(failed("refused", message, { may_have_run = false }))
 end
 
-local function send(self, project, args, seconds, cb, write, id, prepare)
+-- Where bd is to look for the project: its read copy for a read, unless `central` says the project's own; the
+-- project's own for a write, and for the check that comes before it. Nil: the project of the folder.
+local function workspace(project, write, central)
+	if not write and not central and project.read_beads_dir then
+		return project.read_beads_dir
+	end
+	return project.beads_dir ~= "" and project.beads_dir or nil
+end
+
+local function send(self, project, args, seconds, cb, write, id, prepare, central)
 	local command = args[1]
 	args[#args + 1] = not write and "--readonly" or nil
 	args[#args + 1] = "--json"
 	return self.runner({
 		cwd = project.dir,
-		beads_dir = project.beads_dir ~= "" and project.beads_dir or nil,
+		beads_dir = workspace(project, write, central),
 		args = args,
 		timeout = seconds,
 		write = write or nil,
@@ -274,8 +285,8 @@ local function send(self, project, args, seconds, cb, write, id, prepare)
 	})
 end
 
-local function read(self, project, args, seconds, cb)
-	return send(self, project, args, seconds, cb, false)
+local function read(self, project, args, seconds, cb, central)
+	return send(self, project, args, seconds, cb, false, nil, nil, central)
 end
 
 local function poll_time(opts)
@@ -286,8 +297,30 @@ function Client:version(project, cb)
 	return read(self, project, { "version" }, SLOW, cb)
 end
 
-function Client:context(project, cb)
-	return read(self, project, { "context" }, SLOW, cb)
+-- opts.central: of the project itself, not of its read copy.
+function Client:context(project, cb, opts)
+	return read(self, project, { "context" }, SLOW, cb, opts and opts.central)
+end
+
+-- `bd dolt pull` in the project's read copy. bd prints no JSON for it: its exit code is the answer.
+function Client:pull(project, cb)
+	if not project.read_beads_dir then
+		return refuse(cb, "the project has no read copy")
+	end
+	return self.runner({
+		cwd = project.dir,
+		beads_dir = project.read_beads_dir,
+		args = { "dolt", "pull" },
+		timeout = PULL,
+		on_reply = function(_, reply)
+			if not reply.ok then
+				return cb(failed(KINDS[reply.error] or "helper", reply.message))
+			elseif reply.code ~= 0 then
+				return cb(exit_error("pull", reply))
+			end
+			cb({ ok = true })
+		end,
+	})
 end
 
 function Client:statuses(project, cb)
