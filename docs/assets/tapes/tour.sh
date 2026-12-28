@@ -1,72 +1,117 @@
 #!/bin/sh
-# A tour of the demo, for a recording: it opens the demo block beside the pane it runs in and presses the keys
-# of a short session, with a pause after each. Start a screen recorder on the Rex window, then, in a terminal
-# inside Rex:
-#
-#   sh docs/assets/tapes/tour.sh
-#
-# The demo's project is invented and lives in the block's memory: nothing here reaches bd or a real project.
-#
-#   REX            the rex to run (rex)
-#   TOUR_PAUSE     seconds after each key (1.2)
-#   TOUR_SESSION   a session to open the block in, when this does not run inside one
-#   TOUR_BLOCK     a demo block that is open already, to drive in place of a new one
+# Drive the invented project in a Rex block. TOUR_BLOCK and TOUR_SESSION may name an existing demo.
+# TOUR_SHOTS records the actual Rex cells as HTML, with a hold time for each beat, instead of sleeping on the beat.
 set -eu
 
 rex=${REX:-rex}
-pause=${TOUR_PAUSE:-1.2}
-session=${TOUR_SESSION:+-s $TOUR_SESSION}
+session=${TOUR_SESSION:-}
+pause=${TOUR_PAUSE:-0.23}
+shots=${TOUR_SHOTS:-}
+serial=0
 
-# shellcheck disable=SC2086 # $rex and $session are words
-block=${TOUR_BLOCK:-$($rex block new $session --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)}
-[ -n "$block" ] || {
-	echo "tour: the demo block did not open. Is beads.rex installed, and is this a terminal inside Rex?" >&2
-	exit 1
-}
-echo "$block"
+run() { "$rex" "$@" ${session:+-s "$session"}; }
+block=${TOUR_BLOCK:-$(run block new --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)}
+[ -n "$block" ] || { echo "tour: the demo block did not open" >&2; exit 1; }
+session=${session:-$block}
+if [ -n "$shots" ]; then
+	mkdir -p "$shots"
+	: >"$shots/timeline.tsv"
+fi
 
-key() {
-	for one in "$@"; do
-		# shellcheck disable=SC2086
-		$rex send-key $session -b "$block" "$one"
-		sleep "$pause"
+key() { run send-key -b "$block" "$1" >/dev/null; sleep "$pause"; }
+call() { run block call -b "$block" "$@" >/dev/null; sleep "$pause"; }
+select_issue() { call select "{\"id\":\"$1\"}"; }
+
+shown() {
+	tries=0
+	while [ "$tries" -lt 60 ]; do
+		if run capture -b "$block" --trim | grep -qF -- "$1"; then return; fi
+		tries=$((tries + 1))
+		sleep 0.15
 	done
+	echo "tour: did not see $1" >&2
+	return 1
 }
 
-# A word, a key a letter and no pause between them. send-key takes a bare capital for the key without shift.
+beat() {
+	if [ -n "$shots" ]; then
+		serial=$((serial + 1))
+		name=$(printf '%04d' "$serial")
+		run capture -b "$block" --format=html >"$shots/$name.html"
+		printf '%s\t%s\n' "$name" "$1" >>"$shots/timeline.tsv"
+	else
+		sleep "$1"
+	fi
+}
+
 word() {
 	rest=$1
 	while [ -n "$rest" ]; do
 		char=${rest%"${rest#?}"}
 		rest=${rest#?}
-		case $char in
-		" ") char=space ;;
-		[[:upper:]]) char=shift+$(printf %s "$char" | tr '[:upper:]' '[:lower:]') ;;
-		esac
-		# shellcheck disable=SC2086
-		$rex send-key $session -b "$block" "$char"
+		if [ "$char" = ' ' ]; then
+			run send-key -b "$block" space >/dev/null
+		else
+			payload=$(python3 -c 'import json,sys; print(json.dumps({"block_id": sys.argv[1], "event": {"type": "paste", "payload": {"text": sys.argv[2]}}}))' "$block" "$char")
+			run api call block.event "$payload" >/dev/null
+		fi
+		sleep 0.11
+		beat 0.075
 	done
-	sleep "$pause"
 }
 
-sleep 3
-key 1             # Focus: what needs you, what runs, what can be assigned
-key h shift+z     # to the heading, and fold every section
-key j j j         # down the headings to Blocked
-key l j           # open it, and the first issue that waits
-key b             # to what it waits on
-key esc esc       # back to the issue, and to the list
-key "[Slash]" # search
-word "lens"
-key esc # one esc ends the search; in a popup a second one would close it
-key a # claim
-key s down enter # another status
-key n # a new issue
-word "Polish the brass"
+shown "Ready to assign"
+select_issue light-t7.1
+beat 1.65
+select_issue light-k3.4
+beat 0.8
 key enter
-key 3 2 # All, Open
-key t t   # a flat list and the tree again
-key 1 # Focus
-key shift+z shift+z # fold all, and every section open again
-key "shift+[Slash]" # help
+shown "Waiting on"
+beat 1.65
+key b
+shown "Will unblock"
+beat 1.65
+call escape '{}'
+beat 0.45
+call escape '{}'
+key /
+word lens
+shown "of 12"
+beat 1.05
+key enter
+beat 0.5
+call escape '{}'
+
+select_issue light-t7.1
+beat 0.55
+key a
+shown "claimed light-t7.1"
+beat 1.25
+key s
+shown "Status"
+beat 0.8
+key r
+shown "→ review"
+beat 1.15
+
+key n
+shown "New issue"
+beat 0.65
+word "Polish the brass"
+beat 0.65
+key enter
+shown "Polish the brass"
+shown "created light-"
+beat 1.4
+key 3
+shown "Sell the old lens"
+beat 1.2
+key 2
+beat 0.9
+key 1
+beat 0.85
+key 'shift+/'
+shown "Help"
+beat 1.55
 key esc
+beat 0.65
