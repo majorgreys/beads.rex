@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/majorgreys/beads.rex/compare/v0.1.3...v0.1.4) (2026-12-28)
+
+
+### Features
+
+* on the phone, the on-screen keyboard stays down unless there is a line to type ([06eb946](https://github.com/majorgreys/beads.rex/commit/06eb94686ba2338f914fc372be9b898c27d243c6))
+* on the phone, the on-screen keyboard stays down unless there is a line to type ([8484edd](https://github.com/majorgreys/beads.rex/commit/8484edd435dad54dcd70e0a80ab82f704ec5adb3))
+
 ## [0.1.3](https://github.com/majorgreys/beads.rex/compare/v0.1.2...v0.1.3) (2026-12-28)
 
 
