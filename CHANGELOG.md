@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.3](https://github.com/majorgreys/beads.rex/compare/v0.1.2...v0.1.3) (2026-12-28)
+
+
+### Features
+
+* read from a local copy of the project, and write to the project ([8aff302](https://github.com/majorgreys/beads.rex/commit/8aff3020a601dfc1a51bcac6612732fad8d51261))
+* read from a local copy of the project, and write to the project ([e6f328a](https://github.com/majorgreys/beads.rex/commit/e6f328aaddb60fe9669a3395c99aeab10a89645f))
+
+
+### Documentation
+
+* document stock bd read-copy setup ([5e62f64](https://github.com/majorgreys/beads.rex/commit/5e62f64d739b7cdadc14f674e52e113d0617234e))
+* drop the text screens from the README ([8f1da56](https://github.com/majorgreys/beads.rex/commit/8f1da566ff29ef63e6e64aa6a9f40937431fa53c))
+* drop the text screens from the README; the animation shows them ([42b7563](https://github.com/majorgreys/beads.rex/commit/42b75636d277a807d5f87636f9f74689b069fc57))
+
 ## [0.1.2](https://github.com/majorgreys/beads.rex/compare/v0.1.1...v0.1.2) (2026-12-27)
 
 
