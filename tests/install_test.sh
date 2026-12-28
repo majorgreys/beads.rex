@@ -171,6 +171,14 @@ no_link
 empty "$config"
 [ -f "$root/lua/beads/init.lua" ] || fail "the checkout it was installed from is gone"
 
+new_home "install and uninstall leave a pre-existing manual link" manual-link
+ln -s "$root/lua/beads" "$link"
+run 0 --from "$root"
+linked_to "$root/lua/beads"
+run 0 --uninstall
+linked_to "$root/lua/beads"
+says "not recorded as an installer-created link"
+
 new_home "the user's lines stay" users
 printf '%s\n' "$USERS" >"$config"
 cp "$config" "$tmp/users"
@@ -587,6 +595,21 @@ says "are as they were"
 current="and the next run that passes takes the release"
 run 0
 [ "$(released)" = v0.11.0 ] || fail "the checkout is at $(released), want v0.11.0"
+
+current="refusing a dirty release checkout does not detach its branch"
+git -C "$checkout" switch -q -c local-release
+printf 'local notes\n' >"$checkout/local-notes.txt"
+run 1
+says "changes of yours"
+[ "$(git -C "$checkout" branch --show-current)" = local-release ] || fail "detached the dirty checkout"
+rm "$checkout/local-notes.txt"
+
+current="rollback of a release checkout restores the branch and commit"
+head=$(git -C "$checkout" rev-parse HEAD)
+git -C "$origin" tag v0.12.0
+run 1 STUB_CHECK=refuse
+[ "$(git -C "$checkout" branch --show-current)" = local-release ] || fail "did not restore the original branch"
+[ "$(git -C "$checkout" rev-parse HEAD)" = "$head" ] || fail "did not restore the original commit"
 
 current="a checkout with a change of the user's stays at uninstall"
 echo "-- mine" >>"$checkout/lua/beads/init.lua"

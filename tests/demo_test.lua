@@ -332,6 +332,8 @@ function tests.test_demo_runs_full_flow()
 
 	-- Create: the form, Enter, and the new issue is selected.
 	local rows = #app.cache.rows
+	eq(app:overlay().field.text, "all done", "the rejected reason is back")
+	key("esc")
 	key("n")
 	eq(toast(block), nil, "the key took the message away")
 	eq(app:overlay().kind, "create")
@@ -384,7 +386,7 @@ function tests.test_demo_focus_sections()
 	has_all(under[4], "#blocked 2:", "light-k3.3", "light-k3.4")
 	has_all(under[5], "#other_open 4:", "light-k3", "light-t7", "light-b2", "light-m9")
 	local shown = screen(block, demo_type)
-	assert(shown:find("7 ready", 1, true), shown)
+	assert(shown:find("4 assignable", 1, true), shown)
 end
 
 local names = {}

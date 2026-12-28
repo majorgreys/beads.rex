@@ -15,6 +15,7 @@ local keys = require("beads.keys")
 local paint = require("beads.paint")
 local plugin = require("beads")
 local text = require("beads.text")
+local SCOPES = require("beads.views").SCOPES
 
 local M = {}
 
@@ -27,7 +28,7 @@ local CONFIRM_KEYS = 21 -- cells of `↩ reopen · esc cancel`
 local TITLE_LEAST = 12 -- of a title, beside the keys of a confirm
 local GONE = "%s was closed or removed"
 local NOTHING = "nothing to choose"
-local TITLES = { status = "Status", priority = "Priority", actions = "Actions" }
+local TITLES = { status = "Status", priority = "Priority", actions = "Actions", scope = "Scope" }
 local BUILT_IN =
 	{ { name = "open" }, { name = "in_progress" }, { name = "blocked" }, { name = "deferred" }, { name = "closed" } }
 local FIELDS = { "title", "type", "priority", "parent" }
@@ -111,6 +112,10 @@ local function action_items(app, one)
 			items[#items + 1] = { key = command.keys[1], label = app.keymap:title(command, app), value = command.name }
 		end
 	end
+	local find = app.keymap:command("search")
+	if app:narrow() and app:focus() == "list" and find.keys[1] then
+		items[#items + 1] = { key = find.keys[1], label = "Search", value = "search" }
+	end
 	local toggle = app.keymap:command("toggle_view")
 	if toggle.keys[1] then
 		-- Named by what it switches to.
@@ -128,7 +133,15 @@ local function action_items(app, one)
 	return items
 end
 
-local ITEMS = { status = status_items, priority = priority_items, actions = action_items }
+local function scope_items(app)
+	local items = {}
+	for i, scope in ipairs(SCOPES) do
+		items[i] = { key = tostring(i), label = scope[2], value = scope[1], now = app.state.scope == scope[1] }
+	end
+	return items
+end
+
+local ITEMS = { status = status_items, priority = priority_items, actions = action_items, scope = scope_items }
 
 -- The first item from `at` on that can be chosen, going round by `step`.
 local function choosable(items, at, step)
@@ -144,8 +157,7 @@ end
 local function picker(app, opts)
 	local build = ITEMS[opts.what]
 	local one = opts.id and app:target(opts.id)
-	-- The actions menu alone can do without an issue.
-	if not (build and (one or opts.what == "actions")) then
+	if not (build and (one or opts.what == "actions" or opts.what == "scope")) then
 		return nil, "nothing selected"
 	end
 	local items = build(app, one)
@@ -254,6 +266,14 @@ local function lost(app, box)
 	end
 end
 
+local function draft_key(kind, what, id)
+	if kind == "create" then
+		return "new"
+	elseif kind == "prompt" and what == "close" and id then
+		return "close:" .. id
+	end
+end
+
 -- opts: what and id, as the key table gives them. True when the box is open; nil and why not.
 function M.open(app, kind, opts)
 	opts = opts or {}
@@ -285,7 +305,21 @@ function M.open(app, kind, opts)
 	if not build then
 		return nil, "unknown box: " .. tostring(kind)
 	end
-	local made, why = build(app, opts)
+	local key = draft_key(kind, opts.what, opts.id)
+	local saved = key and cache.drafts and cache.drafts[key]
+	local made, why
+	if saved then
+		cache.drafts[key] = nil
+		if not lost(app, saved) then
+			made = saved
+		elseif kind == "create" then
+			saved.parent = nil
+			made = saved
+		end
+	end
+	if not made then
+		made, why = build(app, opts)
+	end
 	if not made then
 		app:say(why)
 		return nil, why
@@ -379,7 +413,9 @@ end
 local function act(app, id, name)
 	local command = app.keymap:command(name)
 	local one = app:target()
-	if name == "toggle_view" or name == "toggle_layout" then
+	if name == "search" then
+		app:open_overlay("prompt", { what = "search" })
+	elseif name == "toggle_view" or name == "toggle_layout" then
 		-- About no issue. Tree or list is the list's key, so the list gets the focus, to show what changed. It is run
 		-- and not pressed: the key that chose it may be its own, which would pass for a held one.
 		if name == "toggle_view" and app:focus() == "detail" then
@@ -405,7 +441,9 @@ function M.choose(app, at)
 	end
 	local id = box.id
 	M.close(app)
-	if box.what == "actions" then
+	if box.what == "scope" then
+		app:scope(item.value)
+	elseif box.what == "actions" then
 		act(app, id, item.value)
 	elseif item.closes then
 		M.open(app, "prompt", { what = "close", id = id })
@@ -449,15 +487,33 @@ local function picker_key(app, box, key)
 	end
 end
 
--- Sends the write that a box was filled in for. The box is out of the way first: what the write brings (a new
--- list, a message) is not about a box that is done. It comes back when nothing was made, with what was typed: the
--- write never left, or bd answered and did nothing, so it can be put right and sent again. One that may have
--- been made is not left for Enter to send again.
+-- A definitely failed write keeps what the user typed. If another overlay owns the screen, reopening the
+-- same form restores its saved input. Never reopen a submitted form when bd may have applied the write.
 local function write_from(app, box, op, args)
-	app.cache.overlay = nil
-	local ok, _, how = app:write(op, args)
-	if not ok and how == "kept" and app.cache.overlay == nil then
-		app.cache.overlay = box
+	local cache, remembered = app.cache, false
+	local function remember()
+		remembered = true
+		if cache.toast then
+			cache.toast.form = box
+		end
+		if cache.overlay == nil and not lost(app, box) then
+			cache.overlay = box
+		else
+			local key = draft_key(box.kind, box.what, box.id)
+			if key then
+				cache.drafts = cache.drafts or {}
+				cache.drafts[key] = box
+			end
+		end
+	end
+	cache.overlay = nil
+	local ok, _, how = app:write(op, args, function(result)
+		if not result.ok and not result.may_have_run then
+			remember()
+		end
+	end)
+	if not ok and how == "kept" and not remembered then
+		remember()
 	end
 end
 
@@ -504,7 +560,7 @@ local function submit(app, box)
 	local title = trim(text.clean_line(box.title.text))
 	if title == "" then
 		box.focus = "title"
-		app:say("a new issue needs a title")
+		app:say("a new issue needs a title", { error = true })
 		return
 	end
 	local fields = { title = title, type = box.types[box.type], priority = box.priority, parent = box.parent }
@@ -758,15 +814,41 @@ local function above_footer(frame, count)
 	return last
 end
 
--- The close prompt: the issue and the reason, above the footer's row, which says what the keys do.
+local function form_feedback(app)
+	local toast = app.cache.toast
+	return toast and (toast.form == top(app) or toast.error and not toast.form) and toast or nil
+end
+
+local function feedback(app, frame, y)
+	local toast = form_feedback(app)
+	if not toast or y < 3 or frame.width < 5 or y >= frame.height then
+		return
+	end
+	local line = frame:row(y)
+	erase(line)
+	local message = toast.hint and toast.text .. " · " .. toast.hint or toast.text
+	line:print(2, 1, span(text.fit(message, frame.width - 2), toast.error and "error" or nil))
+	toast.seen = frame.width >= 10
+end
+
+-- On narrow screens the field has its own row rather than being squeezed by its label.
 local function draw_close(app, frame, box)
-	local last = above_footer(frame, 2)
+	local narrow = frame.width < 32 and frame.height >= 7
+	local report = form_feedback(app) and frame.height >= 8
+	local last = above_footer(frame, 2 + (narrow and 1 or 0) + (report and 1 or 0))
+	if report then
+		feedback(app, frame, last)
+		last = last - 1
+	end
 	local room = frame.width - 2
-	if last - 1 >= 1 then
-		frame:print(2, last - 1, span(text.fit(question("Close", known(app, box.id), box.id, room, ""), room)))
+	local at = last - (narrow and 2 or 1)
+	if at >= 1 then
+		frame:print(2, at, span(text.fit(question("Close", known(app, box.id), box.id, room, ""), room)))
 	end
 	if last >= 1 then
-		local x = frame:print(2, last, span("reason (optional): ", "dim"))
+		local y = narrow and last - 1 or last
+		local x = frame:print(2, y, span(text.fit("reason (optional): ", room), "dim"))
+		x = narrow and 2 or x
 		region(frame, x, last, frame.width - x, 1):field(box.field)
 	end
 end
@@ -1147,7 +1229,23 @@ function M.footer(app, frame)
 		return frame
 	elseif box.kind == "prompt" and box.what == "search" then
 		local x = frame:print(1, 1, span("/ ", "accent"))
-		region(frame, x, 1, frame.width - x + 1, 1):field(box.field)
+		local right = frame.width + 1
+		if app:narrow() and frame.width >= 12 then
+			local done, clear = "Done", "Clear"
+			if frame.width < 20 then
+				done, clear = "↩", "×"
+			end
+			right = right - text.width(done .. " · " .. clear)
+			local split = frame:print(right, 1, span(done, "accent"))
+			local start = frame:print(split, 1, span(" · ", "dim"))
+			frame:print(start, 1, span(clear, "accent"))
+			local hits = app.cache.hits
+			hits.controls = {
+				{ box = box, key = "enter", x1 = right + 1, x2 = split, y1 = hits.foot, y2 = hits.foot },
+				{ box = box, key = "esc", x1 = start + 1, x2 = frame.width + 1, y1 = hits.foot, y2 = hits.foot },
+			}
+		end
+		region(frame, x, 1, right - x - (right <= frame.width and 1 or 0), 1):field(box.field)
 		return nil
 	elseif box.kind == "confirm" then
 		local one = known(app, box.id)
@@ -1193,8 +1291,12 @@ function M.draw(app, frame)
 		if app.cache.hits then
 			app.cache.hits.overlay = { box = box, targets = targets }
 		end
+		feedback(app, frame, frame.height - 1)
 	else
 		DRAW[box.kind](app, frame, box)
+		if box.kind == "confirm" then
+			feedback(app, frame, frame.height - (box.stacked and 2 or 1))
+		end
 	end
 end
 

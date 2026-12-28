@@ -46,6 +46,10 @@ local SECTIONS = {
 }
 local LINKS_KEPT = 200
 
+function M.section_name(key)
+	return SECTIONS[key] or key
+end
+
 local styles, links, links_kept = {}, {}, 0
 
 -- The style of a role, dimmed or not, under a selection ("selected" or "unfocused") or none.
@@ -187,7 +191,7 @@ function M.layout(rows, first, last, width, opts)
 	opts = opts or {}
 	local layout = { id_width = 0, type_width = 0, reason_width = 0, status_width = 0 }
 	local kinds = not opts.narrow and width >= TYPE_FROM
-	local words = not opts.narrow and width >= STATUS_FROM
+	local words = not opts.narrow and not opts.compact and width >= STATUS_FROM
 	for i = first, last do
 		local row = rows[i]
 		if row and row.issue then
@@ -202,6 +206,11 @@ function M.layout(rows, first, last, width, opts)
 			end
 		end
 	end
+	-- Keep a working title column before spending cells on a shared type or reason. The row's badge and
+	-- detail still communicate the status/relationship when there isn't enough room for its full label.
+	local spare = math.max(0, width - layout.id_width - layout.status_width - 12 - 24)
+	layout.reason_width = spare >= 6 and math.min(layout.reason_width, spare) or 0
+	layout.type_width = spare >= 5 and math.min(layout.type_width, spare) or 0
 	return layout
 end
 
@@ -236,7 +245,7 @@ function M.row(row, width, opts)
 	-- With the focus, the selected row has an edge: the band alone can be faint in some themes.
 	put(selection == "selected" and "▌" or " ", selection == "selected" and "edge" or nil)
 	if row.kind == "section" then
-		put((SECTIONS[row.key] or row.key) .. " · " .. row.count, "heading")
+		put(M.section_name(row.key) .. " · " .. row.count, "heading")
 		if row.folded then
 			put(" ▸", "dim")
 		end
@@ -283,9 +292,16 @@ function M.row(row, width, opts)
 	local kind, kind_role = "", "dim"
 	if (layout.reason_width or 0) > 0 then
 		local reason = row.reason
-		kind, kind_role = pad(reason and reason.text or "", layout.reason_width) .. "  ", reason and reason.role
+		local label = reason and reason.text or ""
+		if reason and reason.compact and text.width(label) > layout.reason_width then
+			label = reason.compact
+		end
+		if reason and reason.role == "blocked" and text.width(label) > layout.reason_width then
+			label = "" -- better to leave the ! badge than to print an ambiguous blocker ID
+		end
+		kind, kind_role = pad(text.fit(label, layout.reason_width), layout.reason_width) .. "  ", reason and reason.role
 	elseif layout.type_width > 0 then
-		kind = pad(shown_type(row, opts), layout.type_width) .. "  "
+		kind = pad(text.fit(shown_type(row, opts), layout.type_width), layout.type_width) .. "  "
 	end
 	local room = width - used - 2 - text.width(kind) - text.width(priority) - 1
 	local tag = ""

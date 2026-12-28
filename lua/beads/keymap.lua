@@ -174,9 +174,9 @@ local COMMANDS = {
 		hint = function(app)
 			local heading = app:heading()
 			if heading then
-				return heading.folded and "unfold" or "fold"
+				return app.sidebar and app:sidebar() and "items" or heading.folded and "unfold" or "fold"
 			end
-			return app:wide() and "detail" or "open"
+			return app:wide() and not (app.sidebar and app:sidebar()) and "detail" or "open"
 		end,
 		prio = 2,
 		once = true,
@@ -253,7 +253,7 @@ local COMMANDS = {
 			return app:waits()
 		end,
 		prio = 4,
-		narrow_prio = 6,
+		narrow_prio = 2,
 		args = ID,
 		valid = has_issue,
 	},
@@ -267,7 +267,7 @@ local COMMANDS = {
 		end,
 		hint = "claim",
 		prio = 5,
-		narrow_prio = 1,
+		narrow_prio = 6,
 		args = ID,
 		valid = claimable,
 		once = true,
@@ -280,7 +280,7 @@ local COMMANDS = {
 		choose("set_status", "status", "status"),
 		hint = "status",
 		prio = 7,
-		narrow_prio = 2,
+		narrow_prio = 7,
 		args = { id = "string?", status = "string?" },
 		valid = writable,
 	},
@@ -303,7 +303,7 @@ local COMMANDS = {
 		close,
 		hint = "close",
 		prio = 6,
-		narrow_prio = 3,
+		narrow_prio = 8,
 		args = { id = "string?", reason = "string?" },
 		valid = writable,
 		once = true,
@@ -355,8 +355,8 @@ local COMMANDS = {
 		hint = function(app, context)
 			return narrow_detail(app, context) and "more" or "actions"
 		end,
-		prio = 3,
-		narrow_prio = 4,
+		prio = 1,
+		narrow_prio = 1,
 		args = ID,
 		valid = function(app, id)
 			return id == nil or has_issue(app, id)
@@ -379,7 +379,7 @@ local COMMANDS = {
 		open_box("help"),
 		hint = "help",
 		prio = 1,
-		narrow_prio = 5,
+		narrow_prio = 3,
 		method_keys = { "f1" },
 	},
 	{ "toggle_layout", "Detail beside or below", { "v" }, "any", call("toggle_layout") },

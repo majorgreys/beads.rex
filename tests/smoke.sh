@@ -577,6 +577,23 @@ print(next(i["id"] for i in json.load(sys.stdin) if i["title"] == "Oil the lock"
 	ten_calls "idle"
 	idle=$slowest
 
+	echo "== hidden gates refresh independently of list bytes"
+	target=$(cd "$T/proj" && "$SMOKE_BD" create --id smoke-gatecheck "Gate projection fixture" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+	gate=$(cd "$T/proj" && "$SMOKE_BD" gate create --blocks "$target" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+	call refresh >/dev/null
+	shows "the blocked mark is shown for the gated fixture" "○ $target" 10
+	(cd "$T/proj" && "$SMOKE_BD" --readonly list --limit 0 --json) >"$T/gate-before.json"
+	(cd "$T/proj" && "$SMOKE_BD" gate resolve "$gate" --json) >/dev/null
+	(cd "$T/proj" && "$SMOKE_BD" --readonly list --limit 0 --json) >"$T/gate-after.json"
+	if cmp -s "$T/gate-before.json" "$T/gate-after.json"; then
+		ok "the gate did not change the list bytes"
+	else
+		fail "the hidden gate changed the list bytes"
+	fi
+	call refresh >/dev/null
+	shows "manual refresh replaces the gated fixture's status mark without a list change" "● $target" 10
+	(cd "$T/proj" && "$SMOKE_BD" close "$target" --reason "Smoke fixture complete" --json) >/dev/null
+
 	echo "== a bd that takes 3 s: the block answers while it waits"
 	cat >"$HOME/bin/slowbd" <<-EOF
 		#!/bin/sh

@@ -53,6 +53,10 @@ function Snapshot:put(key, name, value, all)
 	project[piece_name(name, all)] = { value = value, at = self.clock() }
 end
 
+function Snapshot:clear(key)
+	self.projects[key] = nil
+end
+
 -- The one the plugin's viewers share.
 M.shared = M.new()
 

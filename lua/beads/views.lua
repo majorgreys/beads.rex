@@ -6,6 +6,7 @@ local text = require("beads.text")
 
 local M = {}
 
+M.SCOPES = { { "focus", "Focus" }, { "open", "Open" }, { "all", "All" }, { "closed", "Closed" } }
 local SCOPES = { focus = true, open = true, all = true, closed = true }
 
 -- The scope that a setting, an option, a saved state or a method call names, or nil. Focus was "ready" once: this
@@ -273,10 +274,14 @@ local REASON_CELLS = 16
 
 -- What a Focus row says on its right: what the issue waits on, else who has it, else what it is. nil for a plain one.
 local function reason_of(s, one)
-	local value, role = nil, "dim"
+	local value, compact, role = nil, nil, "dim"
 	local blocker = store.open_blockers(s, one.id)[1]
 	if blocker then
 		value, role = "← " .. blocker, "blocked"
+		local prefix = store.prefix(s)
+		if prefix and blocker:sub(1, #prefix) == prefix then
+			compact = "← " .. blocker:sub(#prefix + 1)
+		end
 	elseif one.assignee then
 		value = one.assignee
 	else
@@ -285,12 +290,13 @@ local function reason_of(s, one)
 			open = open + (not_closed(s, child) and 1 or 0)
 		end
 		if open > 0 then
-			value = one.type .. " · " .. open .. " open"
+			compact = open .. " open"
+			value = one.type .. " · " .. compact
 		elseif one.type ~= (s.types[1] and s.types[1].name or "task") then
 			value = one.type
 		end
 	end
-	return value and { text = text.fit(value, REASON_CELLS), role = role }
+	return value and { text = text.fit(value, REASON_CELLS), compact = compact, role = role }
 end
 
 -- The Focus scope: each open issue once, under the heading of its section. A search unfolds every section.
@@ -519,8 +525,13 @@ function M.build(s, opts)
 	local ids = hits(s, scope, words)
 	local jump
 	if words and #words == 1 then
+		local short = opts.short_ids and opts.short_ids:lower() .. words[1]
 		for _, id in ipairs(ids) do
-			if id:lower() == words[1] then
+			local full = id:lower()
+			if full == words[1] then
+				jump = id
+				break
+			elseif full == short then
 				jump = id
 			end
 		end

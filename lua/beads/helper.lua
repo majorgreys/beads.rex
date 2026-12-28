@@ -200,7 +200,7 @@ end
 -- `may_have_run`: the request was written to a helper, so bd may have done what it asked. Never repeat a write
 -- that failed with it set.
 local function failure(req, kind, message)
-	return { ok = false, error = kind, message = message, may_have_run = req.clock ~= nil }
+	return { ok = false, error = kind, message = message, may_have_run = req.clock ~= nil and not req.prepare }
 end
 
 -- Fails the request the helper had and every request still waiting.
@@ -223,7 +223,7 @@ end
 
 -- With no block open the helper goes on only for the writes that closed blocks left waiting.
 local function settle()
-	if not next(blocks) and not queue[1] and run and run.accepting then
+	if not next(blocks) and not queue[1] and run and run.accepting and not (run.inflight and run.inflight.prepare) then
 		stop(run)
 	end
 end
@@ -292,27 +292,29 @@ end
 
 -- The helper process
 
+local function send_line(this, req)
+	local ok, wrote = pcall(this.handle.write, this.handle, req.line .. "\n")
+	if not (ok and wrote) then
+		-- Its stdin is gone. work() will see it end and fail what waits.
+		this.accepting, this.kill_at = false, now()
+		pcall(this.handle.kill, this.handle)
+		return false
+	end
+	req.clock = now()
+	this.inflight = req
+	keep_watch()
+	return true
+end
+
 -- Writes the next request, when the helper is free. One whose time is up is not written.
 local function pump()
 	if not (run and run.accepting) or run.inflight then
 		return
 	end
 	expire()
-	if not queue[1] then
-		return
+	if queue[1] and send_line(run, queue[1]) then
+		table.remove(queue, 1)
 	end
-	local req = queue[1]
-	local ok, wrote = pcall(run.handle.write, run.handle, req.line .. "\n")
-	if not (ok and wrote) then
-		-- Its stdin is gone, so it is ending or broken. work() will see it end and fail what waits.
-		run.accepting, run.kill_at = false, now()
-		pcall(run.handle.kill, run.handle)
-		return
-	end
-	table.remove(queue, 1)
-	req.clock = now()
-	run.inflight = req
-	keep_watch()
 end
 
 local function on_event(this, event)
@@ -328,7 +330,24 @@ local function on_event(this, event)
 		return
 	end
 	this.inflight = nil
-	reply(req, { ok = true, code = event.code, stdout = event.stdout, stderr = event.stderr })
+	local result = { ok = true, code = event.code, stdout = event.stdout, stderr = event.stderr }
+	if req.prepare then
+		-- Keep the helper between the ID check and the write; another queued command cannot get between them.
+		local ok, args, why = pcall(req.prepare.finish, result)
+		if ok and args then
+			local line, invalid = M.encode(req.rid, req.cwd, req.beads_dir, args)
+			if line then
+				req.line, req.clock, req.prepare = line, nil, nil
+				if not send_line(this, req) then
+					reply(req, failure(req, "restarted", "the helper was restarted"))
+				end
+				return
+			end
+			why = failure(req, "request", invalid)
+		end
+		result = ok and why or failure(req, "bad_json", "could not verify the issue before writing")
+	end
+	reply(req, result)
 	pump()
 	settle()
 end
@@ -582,8 +601,11 @@ function M.send(block, req)
 		said = { tostring(req.args and req.args[1]), req.write and req.args[1] ~= "create" and req.args[2] or nil },
 		on_start = req.on_start,
 		on_reply = req.on_reply,
+		prepare = req.prepare,
+		cwd = req.cwd,
+		beads_dir = req.beads_dir,
 	}
-	local line, why = M.encode(item.rid, req.cwd, req.beads_dir, req.args)
+	local line, why = M.encode(item.rid, req.cwd, req.beads_dir, req.prepare and req.prepare.args or req.args)
 	if line and tostring(req.cwd):sub(1, 1) ~= "/" then
 		line, why = nil, "the folder is not an absolute path"
 	end

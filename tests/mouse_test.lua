@@ -367,6 +367,68 @@ local function test_tap_back()
 	eq(app:focus(), "list")
 end
 
+local function test_focus_popup_sections_and_detail_drawer()
+	local t, app = start(104, 28)
+	app.opts.mode = "popup"
+	app:scope("focus")
+	t:draw()
+	eq(app.cache.hits.panes.detail, nil, "the popup has no permanent detail pane")
+	local blocked
+	for y, spot in pairs(app.cache.hits.sections) do
+		if spot.key == "#blocked" then
+			blocked = y
+		end
+	end
+	t:tap(4, assert(blocked))
+	eq(app.state.cursor, "#blocked")
+	t:key("right")
+	assert(app:row().issue)
+	local id = app:row().key
+	t:tap(32, line_of(app, id))
+	eq(app.state.focus, "detail", "one click activates a popup row")
+	local drawer = assert(app.cache.hits.drawer)
+	t:tap(drawer.x1 + 2, drawer.y1)
+	eq(app.state.focus, "list")
+	eq(app.state.cursor, id, "Back preserves the section and issue")
+	t:key("enter")
+	t.width, t.height = 88, 18
+	t:draw()
+	eq(app.cache.hits.drawer, nil)
+	assert(app.cache.hits.panes.detail and not app.cache.hits.panes.list, "smaller popup uses full-width detail")
+	t:key("esc")
+	assert(app.cache.hits.sections, "Esc returns to the sidebar")
+end
+
+local function test_narrow_scope_menu_and_search_controls()
+	local t, app = start(28, 14)
+	t:tap(header(app, "scope_picker").x2, 1)
+	eq(app.state.scope, "open", "the chevron does not cycle the scope")
+	eq(app:overlay().what, "scope")
+	local picker = app.cache.hits.overlay
+	for y, value in pairs(picker.values) do
+		if value == "focus" then
+			t:tap(picker.x1 + 1, y)
+			break
+		end
+	end
+	eq(app.state.scope, "focus")
+	t:key("/")
+	app:paste("slab")
+	t:draw()
+	local done = app.cache.hits.controls[1]
+	t:tap(done.x1, done.y1)
+	eq(app:overlay(), nil)
+	eq(app:query(), "slab")
+	local clear = app.cache.hits.clear_query
+	t:tap(clear.x1, clear.y1)
+	eq(app:query(), "")
+	app:select("demo-e1.3")
+	app:open_detail()
+	t.width = 22
+	t:draw()
+	assert(hint_at(t, "actions"), "Actions stays visible at the minimum touch width")
+end
+
 local function test_tap_hint()
 	local t, app = start()
 	tap_hint(t, "open")
@@ -562,11 +624,11 @@ local function test_actions_menu_lists_valid()
 		return table.concat(out, " ")
 	end
 	-- demo-p1 waits on nothing, so there is no way to a blocker.
-	eq(listed(), "claim set_status set_priority close new copy_id copy_brief toggle_view")
+	eq(listed(), "claim set_status set_priority close new copy_id copy_brief search toggle_view")
 	t:key("esc")
 	app:target().assignee = "kim"
 	t:key(".")
-	eq(listed(), "set_status set_priority close new copy_id copy_brief toggle_view")
+	eq(listed(), "set_status set_priority close new copy_id copy_brief search toggle_view")
 	-- A tap on an item runs it.
 	local hit = app.cache.hits.overlay
 	t:tap(hit.x1 + 3, hit.y1 + 1)
@@ -751,14 +813,15 @@ local function test_tap_view_toggle_in_the_actions_menu()
 	tap_item("show as tree")
 	eq(app:focus(), "list")
 	eq(app.state.view, "tree")
-	-- With nothing selected the menu has this and no more.
+	-- With nothing selected the menu still offers list-wide actions.
 	app:search("no such thing")
 	t:draw()
 	eq(app:target(), nil)
 	tap_hint(t, "actions")
 	local items = app:overlay().items
-	eq(#items, 1)
-	eq(items[1].value, "toggle_view")
+	eq(#items, 2)
+	eq(items[1].value, "search")
+	eq(items[2].value, "toggle_view")
 	local _, screen = t:draw()
 	assert(screen:find("┌ Actions ─", 1, true), screen)
 	tap_item("show as list")
@@ -792,6 +855,8 @@ test_tap_fold_mark()
 test_tap_keeps_the_row_under_the_pointer()
 test_tap_scope()
 test_tap_back()
+test_focus_popup_sections_and_detail_drawer()
+test_narrow_scope_menu_and_search_controls()
 test_tap_hint()
 test_tap_hint_refusals_and_once()
 test_tap_on_a_picker()

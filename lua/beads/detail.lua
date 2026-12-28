@@ -139,7 +139,11 @@ function M.build(issue, s, width, opts)
 		end
 	end
 	local function waiting()
-		put(state == "closed" and "↩ to load" or "loading…", "dim")
+		if opts.preview then
+			put("Waiting for live project data…", "dim")
+		elseif not opts.failure then
+			put(state == "closed" and "↩ to load" or "loading…", "dim")
+		end
 	end
 
 	-- Head
@@ -181,6 +185,12 @@ function M.build(issue, s, width, opts)
 		waiting()
 	end
 
+	if opts.failure then
+		gap()
+		put("Detail unavailable: " .. opts.failure, "error")
+		put((shown and "Showing saved detail. " or "") .. opts.retry .. " to retry", "dim")
+	end
+
 	-- What it waits on, one line for each issue down the chain: mark, ID, title, then who has it. The title
 	-- is what gives way in a narrow pane.
 	local chain = store.blocker_chain(s, id)
@@ -204,7 +214,7 @@ function M.build(issue, s, width, opts)
 				tail = ""
 			end
 			head = text.fit(head .. "  " .. other.title, width - text.width(tail))
-			line = { { text = head .. tail } }
+			line = { { text = head, style = "link" }, { text = tail } }
 		else
 			line = { { text = text.fit(" " .. indent .. "  " .. entry.id .. "  not loaded", width), style = "dim" } }
 		end
@@ -263,7 +273,7 @@ function M.build(issue, s, width, opts)
 						and " " .. mark_of(s, other.status, entry.id) .. " " .. entry.id .. "  " .. other.title
 					or "   " .. entry.id .. "  not loaded"
 				value = text.fit(value, width)
-				lines[#lines + 1] = { { text = value, style = not other and "dim" or nil } }
+				lines[#lines + 1] = { { text = value, style = other and "link" or "dim" } }
 				targets[#lines] = { line = #lines, x1 = 2, x2 = text.width(value), id = entry.id }
 			end
 		end
@@ -271,7 +281,9 @@ function M.build(issue, s, width, opts)
 
 	-- Comments
 	local comments = shown and shown.comments
-	local count = comments and #comments or issue.comment_count or 0
+	local count = comments and (fresh and #comments or math.max(#comments, issue.comment_count))
+		or issue.comment_count
+		or 0
 	if count > 0 then
 		open_block()
 		put("Comments (" .. count .. ")", "heading")

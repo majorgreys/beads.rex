@@ -19,4 +19,4 @@
  It shuts.
 
 ────────────────────────────────────────
- s status · x close · . more · ? help
+ ↩ follow · b blocker · . more · ? help

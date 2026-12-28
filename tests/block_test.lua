@@ -523,9 +523,11 @@ function tests.test_claim_then_close_at_once()
 	block.closed = true
 	eq(call.handle.stdin_closed, nil, "the helper stays for the claim")
 	answer_as_bd()
+	eq(select(2, asked()), "show demo-d1 --readonly --json", "a queued write checks the exact ID first")
+	answer_as_bd('[{"id":"demo-d1","revision":"2"}]')
 	eq(select(2, asked()), "update demo-d1 --claim --json")
-	eq(call.handle.stdin_closed, true, "and ends after it")
 	answer_as_bd('[{"id":"demo-d1"}]')
+	eq(call.handle.stdin_closed, true, "and ends after it")
 	eq(F.logs[#F.logs], "info: beads.rex: after its viewer closed, bd update demo-d1: exit 0")
 end
 
