@@ -5,7 +5,7 @@
    ├ ○ .3      ! Frame the walls                 P2 │ sam · updated 2 h ago · 2 comments
    └ ● .4        Fit the roof                    P2 │
    ● demo-p1     Paint the fence        chore    P2 │ Waiting on
-   ● demo-d1     Order gravel                    P2 │  ◐ demo-e1.2  Pour the slab  alex
+   ● demo-d1     Order gravel                    P2 │  › ◐ demo-e1.2  Pour the slab  alex
    ● demo-r1     Fix the water butt     bug      P2 │
    ● demo-r2     Clean the gutters               P3 │ Description
 ▌  ○ demo-w0z  ! Choose the door        feature  P1 │ Oak or pine.

@@ -18,6 +18,7 @@ local paint = require("beads.paint")
 local rows = require("beads.rows")
 local store = require("beads.store")
 local text = require("beads.text")
+local views = require("beads.views")
 
 local M = {}
 
@@ -26,7 +27,8 @@ local STACK_FROM = 24 -- a medium block with this many lines has the detail unde
 local LIST_MOST = 72 -- columns of the list beside the detail
 local DETAIL_SHARE = 0.4 -- of the lines, for the detail under the list
 local STATE_SHARE = 0.6 -- of the footer, at most, for the data state
-local SCOPES = require("beads.views").SCOPES
+local SCOPES = views.SCOPES
+local SECTION_MARKS = { "◇", "◐", "●", "⊘", "○" }
 
 local span = paint.span
 
@@ -199,9 +201,17 @@ local function counts_texts(view)
 	local counts = found.counts
 	local said, least = {}, nil
 	if state.query ~= "" then
-		least = ("%d of %d"):format(found.matched, found.total)
-		if not view.narrow then
-			said[1] = ('"%s" · %s'):format(state.query, least)
+		if view.mode == "sidebar" then
+			least = found.matched .. (found.matched == 1 and " match" or " matches")
+			local section = view.section
+			local local_count = section and section.row.count or 0
+			local both = local_count .. " here · " .. least
+			said[1], said[2] = ('"%s" · %s'):format(state.query, both), both
+		else
+			least = ("%d of %d"):format(found.matched, found.total)
+			if not view.narrow then
+				said[1] = ('"%s" · %s'):format(state.query, least)
+			end
 		end
 	else
 		-- The one number that the scope is about.
@@ -412,7 +422,7 @@ local function gone_lines(id, message, width)
 	return { lines = lines, links = {} }
 end
 
-local function draw_detail(view, frame, x0, y0)
+local function draw_detail(view, frame, x0, y0, prepared)
 	local app, state, cache, hits = view.app, view.state, view.cache, view.hits
 	local width, height = math.max(1, frame.width - 2), frame.height
 	cache.detail_width, cache.detail_height, cache.detail_lines = width, height, 0
@@ -424,7 +434,8 @@ local function draw_detail(view, frame, x0, y0)
 	if not id then
 		return
 	end
-	local built = cache.gone[id] and gone_lines(id, cache.gone[id], width) or app:detail(width)
+	local built = cache.gone[id] and gone_lines(id, cache.gone[id], width) or prepared or app:detail(width)
+	cache.detail_targets = built.links
 	local lines = built.lines
 	cache.detail_lines = #lines
 	local scroll = math.max(0, math.min(state.detail.scroll, #lines - height))
@@ -446,33 +457,52 @@ local function draw_detail(view, frame, x0, y0)
 		put(frame, 2, i, paint.line(line))
 		hits.detail[y0 + i] = by_line[number]
 		if chosen and chosen.line == number then
-			local _, rest = frame:row(i):cut_left(chosen.x1)
-			rest:cut_left(chosen.x2 - chosen.x1 + 1):apply(paint.style("chosen"))
+			if chosen.id then
+				frame:row(i):apply(paint.style("selected"))
+				frame:print(1, i, span("▌", "edge", false, "selected"))
+			else
+				local _, rest = frame:row(i):cut_left(chosen.x1)
+				rest:cut_left(chosen.x2 - chosen.x1 + 1):apply(paint.style("chosen"))
+			end
 		end
 	end
 end
 
 -- The popup's sidebar is a section navigator, not another copy of the issue list.
 local function draw_sections(view, frame, sections, active)
+	local shown = {}
+	for _, section in ipairs(sections) do
+		shown[section.row.key] = section.row.count
+	end
+	local selected_key = sections[active] and sections[active].row.key
+	local pitch = view.cache.height >= 22 and 2 or 1
 	view.hits.sections = {}
-	for i, section in ipairs(sections) do
-		if i > frame.height then
+	for i, key in ipairs(views.SECTIONS) do
+		local y = 1 + (i - 1) * pitch
+		if y > frame.height then
 			break
 		end
-		local row = section.row
-		local selected = i == active
-		local role = selected and "current" or nil
+		local selected = key == selected_key
+		local role = selected and "current" or not shown[key] and "dim" or nil
 		local band = selected and (view.cache.focused ~= false and "selected" or "unfocused") or nil
-		local count = tostring(row.count)
-		local name = text.fit(paint.section_name(row.key), frame.width - #count - 4)
-		local label = (row.key == view.state.cursor and "▌ " or "  ") .. name
+		local count = tostring(shown[key] or 0)
+		local icon = SECTION_MARKS[i]
+		icon = text.width(icon) == 1 and icon or "·"
+		local lead = (key == view.state.cursor and "▌ " or "  ") .. icon .. "  "
+		local label = lead .. text.fit(paint.section_name(key), frame.width - text.width(lead) - #count - 2)
 		frame:print(
 			1,
-			i,
+			y,
 			paint.span(label .. string.rep(" ", frame.width - text.width(label) - #count - 1), role, false, band),
-			paint.span(count .. " ", "dim", false, band)
+			paint.span(count .. " ", selected and "current" or "dim", false, band)
 		)
-		view.hits.sections[i + 2] = { key = row.key, x2 = frame.width }
+		-- Zero-count sections stay in place while filtering, but are not interactive.
+		if shown[key] then
+			local hit = { key = key, x2 = frame.width }
+			for row = y, math.min(y + pitch - 1, frame.height) do
+				view.hits.sections[row + 2] = hit
+			end
+		end
 	end
 end
 
@@ -493,17 +523,17 @@ local function draw_drawer(view, panel, x0)
 	top:print(
 		1,
 		1,
-		span("┌", "accent"),
-		span(title, "current"),
-		span(string.rep("─", width - text.width(title) - 2) .. "┐", "accent")
+		span("┌", "dim"),
+		span(title, "accent"),
+		span(string.rep("─", width - text.width(title) - 2) .. "┐", "dim")
 	)
 	for y = 1, height do
-		middle:print(1, y, span("│", "accent"), span(string.rep(" ", width - 2)), span("│", "accent"))
+		middle:print(1, y, span("│", "dim"), span(string.rep(" ", width - 2)), span("│", "dim"))
 	end
-	bottom:print(1, 1, span("└" .. string.rep("─", width - 2) .. "┘", "accent"))
+	bottom:print(1, 1, span("└" .. string.rep("─", width - 2) .. "┘", "dim"))
 	view.hits.detail = {}
 	local _, inside = middle:cut_left(1)
-	draw_detail(view, inside:cut_right(1), drawer_x + 1, 3)
+	draw_detail(view, inside:cut_right(1), drawer_x + 1, 3, detail)
 end
 
 -- The footer
@@ -580,9 +610,8 @@ local function draw_footer(view, frame)
 	local _, rest = frame:cut_left(1)
 	rest = rest:cut_right(1)
 	local box = app:overlay()
-	local form = box and (box.kind == "create" or box.kind == "confirm" or box.kind == "prompt")
 	local said, role, age = data_state(view)
-	if form and view.narrow then
+	if box and view.narrow then
 		said, role, age = nil, nil, nil
 	end
 	-- What App:tick compares with the clock, to draw again when it no longer holds.
@@ -602,7 +631,7 @@ local function draw_footer(view, frame)
 		end
 	end
 	local toast = cache.toast
-	if toast and not form then
+	if toast and not box then
 		local message = toast.hint and toast.text .. " · " .. toast.hint or toast.text
 		rest:print(1, 1, span(text.fit(message, rest.width), toast.error and "error" or nil))
 		-- On screen, unless a box is drawn over this row or has left it no room: App:input keeps a sticky one
@@ -645,6 +674,7 @@ function M.draw(app, frame)
 	local width, height = frame.width, frame.height
 	local hits = { list = {}, detail = {}, header = {}, panes = {}, foot = height }
 	cache.width, cache.height, cache.hits, cache.age_shown = width, height, hits, nil
+	cache.detail_targets = nil
 	if width < 1 or height < 1 then
 		return
 	end
@@ -665,10 +695,12 @@ function M.draw(app, frame)
 	local message = message_of(view)
 	local in_detail = state.focus == "detail"
 	local tall = not view.narrow and height >= STACK_FROM
-	if message then
+	local sidebar = app:sidebar()
+	local sidebar_empty = sidebar and cache.loaded and #cache.rows == 0
+	if message and not sidebar_empty then
 		view.mode = "message"
-	elseif app:sidebar() then
-		view.mode = in_detail and (width < 100 or height < 22) and "detail" or "sidebar"
+	elseif sidebar then
+		view.mode = in_detail and not app:has_detail_drawer() and "detail" or "sidebar"
 	elseif state.layout == "below" and tall then
 		view.mode = "stack"
 	elseif view.wide then
@@ -681,10 +713,14 @@ function M.draw(app, frame)
 	-- The divider belongs to the detail: it takes the accent when the detail has the focus.
 	local divider = in_detail and "accent" or "dim"
 
+	local section, sections, active
+	if view.mode == "sidebar" then
+		section, sections, active = app:section_slice()
+		view.section = section
+	end
 	draw_header(view, head)
 	if view.mode == "sidebar" then
-		local section, sections, active = app:section_slice()
-		local sidebar_width = 24
+		local sidebar_width = width >= 100 and 28 or 24
 		local sidebar, panel = body:cut_left(sidebar_width)
 		local bar, list = panel:cut_left(1)
 		rule(top_rule, width, "┬", sidebar_width + 1, "dim")
@@ -693,7 +729,9 @@ function M.draw(app, frame)
 			bar:print(1, y, span("│", "dim"))
 		end
 		draw_sections(view, sidebar, sections, active)
-		if section then
+		if sidebar_empty then
+			draw_message(view, list, message)
+		elseif section then
 			draw_list(view, list, sidebar_width + 1, 2, section)
 		end
 		if in_detail then

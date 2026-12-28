@@ -1049,11 +1049,11 @@ local function test_detail_scroll_and_links()
 	app:link(1)
 	eq(app.state.detail.scroll, 5)
 	grid, screen = t:screen(40, 22)
-	eq(line(screen, 3), "  ◐ demo-e1.2  Pour the slab  alex")
-	eq(styles(grid, 3, 3), "fg:4 reverse underline")
-	eq(styles(grid, 34, 3), "")
-	eq(styles(grid, 35, 3), "")
-	eq(styles(grid, 2, 3), "fg:4 underline")
+	eq(line(screen, 3), "▌ › ◐ demo-e1.2  Pour the slab  alex")
+	for _, x in ipairs({ 1, 3, 17, 34 }) do
+		has(styles(grid, x, 3), "bg:#e8eef8/#283040")
+		hasnt(styles(grid, x, 3), "underline")
+	end
 	eq(app.cache.hits.detail[3].id, "demo-e1.2")
 	-- A scroll past the end shows the end.
 	app.state.detail.scroll = 999

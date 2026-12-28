@@ -216,6 +216,9 @@ local COMMANDS = {
 		"detail",
 		call("follow"),
 		hint = "follow",
+		hint_when = function(app)
+			return not app.can_follow or app:can_follow()
+		end,
 		prio = 4,
 		narrow_prio = 6,
 		once = true,

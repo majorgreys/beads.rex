@@ -146,6 +146,39 @@ function M.build(issue, s, width, opts)
 		end
 	end
 
+	-- Issue relations navigate within the inspector. Only actual URL spans get an underline.
+	local function relation(entry, with_assignee)
+		local other, line, used = entry.issue, {}, 0
+		local function add(value, style)
+			value = text.fit(value, width - used)
+			if value ~= "" then
+				line[#line + 1] = { text = value, style = style }
+				used = used + text.width(value)
+			end
+		end
+		local depth = math.min((entry.depth or 1) - 1, math.max(0, math.floor((width - 10) / 2)))
+		add(depth > 0 and " " .. string.rep("  ", depth - 1) .. "└ " or " ", "dim")
+		add("› ", "accent")
+		if other then
+			add(mark_of(s, other.status, entry.id) .. " ")
+		end
+		add(entry.id, "dim")
+		local tail = ""
+		if other and with_assignee and other.assignee then
+			local label = "  " .. other.assignee
+			if width - used - text.width(label) >= 14 then
+				tail = label
+			end
+		end
+		local title = other and other.title or "not loaded"
+		if title ~= "" and width - used - text.width(tail) >= 3 then
+			add("  " .. text.fit(title, width - used - text.width(tail) - 2), not other and "dim" or nil)
+		end
+		add(tail, "dim")
+		lines[#lines + 1] = line
+		targets[#lines] = { line = #lines, x1 = 2, x2 = used, id = entry.id }
+	end
+
 	-- Head
 	if issue.title then
 		local parts = {
@@ -155,7 +188,12 @@ function M.build(issue, s, width, opts)
 		}
 		local left = table.concat(parts, " · ")
 		local room = width - text.width(left) - text.width(id)
-		if opts.id == false then
+		if opts.title_first then
+			if issue.title ~= "" then
+				put(issue.title, "bold")
+			end
+			put(opts.id == false and left or id .. " · " .. left, "dim")
+		elseif opts.id == false then
 			put(left)
 		elseif room >= 2 then
 			push({ { { text = left .. string.rep(" ", room) .. id } } })
@@ -163,7 +201,7 @@ function M.build(issue, s, width, opts)
 			put(left)
 			push({ { { text = string.rep(" ", math.max(0, width - text.width(id))) .. id } } })
 		end
-		if issue.title ~= "" then
+		if not opts.title_first and issue.title ~= "" then
 			put(issue.title, "bold")
 		end
 
@@ -203,23 +241,7 @@ function M.build(issue, s, width, opts)
 		put("Waiting on", "heading")
 	end
 	for _, entry in ipairs(chain) do
-		local other = entry.issue
-		local indent = string.rep("  ", entry.depth - 1)
-		local line
-		if other then
-			local tail = other.assignee and "  " .. other.assignee or ""
-			local head = " " .. indent .. mark_of(s, other.status, entry.id) .. " " .. entry.id
-			-- With no room for the ID and the tail, the ID is what stays.
-			if text.width(head) + text.width(tail) > width then
-				tail = ""
-			end
-			head = text.fit(head .. "  " .. other.title, width - text.width(tail))
-			line = { { text = head, style = "link" }, { text = tail } }
-		else
-			line = { { text = text.fit(" " .. indent .. "  " .. entry.id .. "  not loaded", width), style = "dim" } }
-		end
-		lines[#lines + 1] = line
-		targets[#lines] = { line = #lines, x1 = 2 + #indent, x2 = text.width(line[1].text), id = entry.id }
+		relation(entry, true)
 	end
 
 	-- Text. A row of the list carries these when they are set; a `show` fills in only while it is current, or for an
@@ -268,13 +290,7 @@ function M.build(issue, s, width, opts)
 			end
 			put(title, "heading")
 			for _, entry in ipairs(entries) do
-				local other = entry.issue
-				local value = other
-						and " " .. mark_of(s, other.status, entry.id) .. " " .. entry.id .. "  " .. other.title
-					or "   " .. entry.id .. "  not loaded"
-				value = text.fit(value, width)
-				lines[#lines + 1] = { { text = value, style = other and "link" or "dim" } }
-				targets[#lines] = { line = #lines, x1 = 2, x2 = text.width(value), id = entry.id }
+				relation(entry)
 			end
 		end
 	end

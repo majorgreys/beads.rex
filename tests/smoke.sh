@@ -676,7 +676,8 @@ print(next(i["id"] for i in json.load(sys.stdin) if i["title"] == "Oil the lock"
 	updates=$(grep -c '^start.* update ' "$T/slow.log" || true)
 	call refresh >/dev/null || fail "block call refresh"
 	call claim "{\"id\":\"$door\"}" >/dev/null || fail "block call claim"
-	key q
+	# Rex may reply "block not found" if the block closes before send-key's control reply. Verify closure below.
+	key q || note "send-key returned after the close; checking the block"
 	sleep 0.5
 	if $R capture -b "$B" >/dev/null 2>&1; then fail "q did not close the viewer"; else ok "q closed the viewer"; fi
 	if [ "$(grep -c '^start.* update ' "$T/slow.log" || true)" = "$updates" ]; then

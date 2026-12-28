@@ -985,6 +985,10 @@ function App:sidebar()
 	return self:in_popup() and self.state.scope == "focus" and (cache.width or 0) >= 80 and (cache.height or 0) >= 12
 end
 
+function App:has_detail_drawer()
+	return self:sidebar() and self.cache.width >= 100 and self.cache.height >= 22
+end
+
 function App:section_slice()
 	local cache = self.cache
 	local memo = cache.sections
@@ -1353,7 +1357,8 @@ function App:detail(width)
 		{
 			show_on_rest = self.settings.show_on_rest,
 			open = state.focus == "detail",
-			id = not self:narrow(),
+			id = not self:narrow() and (not self:sidebar() or self:has_detail_drawer()),
+			title_first = self:sidebar(),
 			failure = cache.show_errors[id],
 			preview = cache.preview,
 			retry = self.keymap:command("refresh").keys[1] or "refresh",
@@ -1484,18 +1489,30 @@ function App:to_blocker(id)
 	walk_to(self, blocker)
 end
 
--- Enter in the detail: to the issue that the chosen link names. With no link chosen, the first one is.
-function App:follow()
-	local cache = self.cache
-	local built = self:detail()
-	local link = built and cache.link and built.links[cache.link]
-	if not link then
-		return self:link(1)
-	elseif not link.id then
-		-- A web link: the terminal opens those.
-		return
+-- Enter follows the selected issue relation, or the first issue relation when nothing is selected.
+-- Web links are opened by the terminal, not by the viewer.
+local function follow_id(links, selected)
+	local link = links[selected]
+	if link then
+		return link.id
 	end
-	walk_to(self, link.id)
+	for _, target in ipairs(links) do
+		if target.id then
+			return target.id
+		end
+	end
+end
+
+function App:can_follow()
+	return follow_id(self.cache.detail_targets or {}, self.cache.link) ~= nil
+end
+
+function App:follow()
+	local built = self:detail()
+	local id = built and follow_id(built.links, self.cache.link)
+	if id then
+		walk_to(self, id)
+	end
 end
 
 function App:back()

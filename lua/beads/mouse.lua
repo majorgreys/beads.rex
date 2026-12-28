@@ -192,6 +192,11 @@ local function press(app, x, y)
 		press_header(app, x)
 	elseif inside(hits.clear_query, x, y) then
 		app:clear_search()
+	elseif hits.sections and hits.sections[y] and x <= hits.sections[y].x2 then
+		if drawer then
+			app:leave_detail()
+		end
+		app:select_section(hits.sections[y].key)
 	elseif drawer then
 		if inside(panes.detail, x, y) then
 			press_detail(app, y)
@@ -200,8 +205,6 @@ local function press(app, x, y)
 		elseif not inside(drawer, x, y) then
 			app:leave_detail()
 		end
-	elseif hits.sections and hits.sections[y] and x <= hits.sections[y].x2 then
-		app:select_section(hits.sections[y].key)
 	elseif inside(panes.list, x, y) then
 		press_list(app, x, y)
 	elseif inside(panes.detail, x, y) then

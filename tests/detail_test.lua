@@ -125,18 +125,18 @@ local function test_detail_section_order()
 			"Done.",
 			"",
 			"Part of",
-			" ◐ p-1  The parent",
+			" › ◐ p-1  The parent",
 			"Subtasks 1/2",
-			" ✓ p-1.1.1  Child",
-			" ◌ p-1.1.2  Other child",
+			" › ✓ p-1.1.1  Child",
+			" › ◌ p-1.1.2  Other child",
 			"Must complete first",
-			" ○ x-block  Blocker",
+			" › ○ x-block  Blocker",
 			"Will unblock",
-			" ○ x-next  Waiting on it",
+			" › ○ x-next  Waiting on it",
 			"Related",
-			"   x-rel  not loaded",
+			" › x-rel  not loaded",
 			"Discovered from",
-			"   x-found  not loaded",
+			" › x-found  not loaded",
 			"Comments (1)",
 			"loading…",
 		}, "\n")
@@ -205,7 +205,7 @@ local function test_detail_ready_mark()
 	store.set_ready(s, { { id = "r" }, { id = "q" } })
 	local r = build(s, "r", 60)
 	assert(text_of(r.lines[1]):find("^● open · "), "a ready issue has the ready mark, as in the list")
-	assert(find(r, " ● q  Ready parent"), dump(r))
+	assert(find(r, " › ● q  Ready parent"), dump(r))
 	local w = build(s, "w", 60)
 	assert(text_of(w.lines[1]):find("^○ open · "), "an open issue that is not ready keeps ○")
 end
@@ -253,7 +253,7 @@ local function test_detail_loading_then_loaded()
 	-- What it waits on stands above its texts and is not said again below them.
 	local waiting = find(result, "Waiting on")
 	assert(waiting and waiting < from, dump(result))
-	eq(text_of(result.lines[waiting + 1]), " ◐ demo-e1.2  Pour the slab  alex")
+	eq(text_of(result.lines[waiting + 1]), " › ◐ demo-e1.2  Pour the slab  alex")
 	eq(find(result, "Must complete first"), nil)
 end
 
@@ -285,12 +285,12 @@ local function test_detail_not_loaded_rel()
 	local s = loaded("list_open")
 	s.blocked_by["demo-w0z"] = { "demo-gone" }
 	local result = build(s, "demo-w0z")
-	local at, line = find(result, "   demo-gone  not loaded")
+	local at, line = find(result, " › demo-gone  not loaded")
 	assert(at, dump(result))
-	eq(line[1].style, "dim")
+	eq(line[3].style, "dim")
 	assert(store.put_show(s, "demo-gone", { id = "demo-gone", title = "Old one", status = "closed" }))
 	result = build(s, "demo-w0z")
-	assert(find(result, " ✓ demo-gone  Old one"), dump(result))
+	assert(find(result, " › ✓ demo-gone  Old one"), dump(result))
 end
 
 local function test_detail_link_targets()
@@ -314,7 +314,10 @@ local function test_detail_link_targets()
 	eq(two.x1 .. "-" .. two.x2, "1-4")
 	eq(rel.id, "b")
 	eq(rel.x1 .. "-" .. rel.x2, "2-16")
-	eq(text_of(result.lines[rel.line]), " ○ b  long long…")
+	local relation = result.lines[rel.line]
+	eq(text_of(relation), " › ○ b  long lo…")
+	eq(relation[4].style, "dim", "the issue ID is secondary")
+	eq(relation[5].style, nil, "the issue title is neither colored nor underlined")
 end
 
 local function test_detail_same_text_other_width()
@@ -352,7 +355,7 @@ local function test_detail_cache_key()
 	s.by_id["demo-e1.2"].description = "Changed."
 	local n, result = renders(40, { show_on_rest = false, now = NOW + 86400 })
 	eq(n, 1)
-	assert(find(result, "Changed.") and find(result, " ○ demo-e1  Renamed"), dump(result))
+	assert(find(result, "Changed.") and find(result, " › ○ demo-e1  Renamed"), dump(result))
 	assert(dump(result):find("updated 1 d ago", 1, true))
 	markdown.render = render
 end
@@ -376,7 +379,7 @@ local function test_waiting_on_above_the_description()
 	assert(heading < find(result, "Description"), dump(result))
 	assert(heading < find(result, "Part of"), dump(result))
 	eq(text_of(result.lines[heading - 1]), "")
-	eq(text_of(result.lines[heading + 1]), " ◐ demo-e1.2  Pour the slab  alex")
+	eq(text_of(result.lines[heading + 1]), " › ◐ demo-e1.2  Pour the slab  alex")
 	eq(text_of(result.lines[heading + 2]), "")
 	-- Nothing of it for an issue that waits on nothing.
 	eq(find(build(s, "demo-e1.2", 60), "Waiting on"), nil)
@@ -391,14 +394,14 @@ local function test_waiting_on_indents()
 	s.blocked_by = {}
 	local result = build(s, "a")
 	local heading = find(result, "Waiting on")
-	eq(text_of(result.lines[heading + 1]), " ○ b  B  sam")
-	eq(text_of(result.lines[heading + 2]), "   ○ c  C")
+	eq(text_of(result.lines[heading + 1]), " › ○ b  B  sam")
+	eq(text_of(result.lines[heading + 2]), " └ › ○ c  C")
 	-- One that bd names and the snapshot does not hold.
 	s.blocked_by = { c = { "far" } }
 	result = build(s, "a")
-	local at, line = find(result, "       far  not loaded")
+	local at, line = find(result, "   └ › far  not loaded")
 	eq(at, heading + 3, dump(result))
-	eq(line[1].style, "dim")
+	eq(line[3].style, "dim")
 end
 
 local function test_waiting_on_lines_are_targets()
@@ -414,9 +417,9 @@ local function test_waiting_on_lines_are_targets()
 	eq(#result.links, 3)
 	local one, two, parent = result.links[1], result.links[2], result.links[3]
 	eq(one.id .. " " .. one.line, "b " .. heading + 1)
-	eq(one.x1 .. "-" .. one.x2, "2-7")
+	eq(one.x1 .. "-" .. one.x2, "2-9")
 	eq(two.id .. " " .. two.line, "c " .. heading + 2)
-	eq(two.x1 .. "-" .. two.x2, "4-9")
+	eq(two.x1 .. "-" .. two.x2, "2-11")
 	eq(parent.id, "p")
 	assert(parent.line > two.line)
 end
@@ -426,12 +429,12 @@ local function test_waiting_on_cuts_the_title_first()
 	s.by_id["demo-e1.2"].title = "Pour the slab before the frost comes"
 	local result = build(s, "demo-e1.3", 30)
 	local value = text_of(result.lines[find(result, "Waiting on") + 1])
-	eq(value, " ◐ demo-e1.2  Pour the …  alex")
+	eq(value, " › ◐ demo-e1.2  Pour the slab…")
 	eq(rex.text.width(value), 30)
 	-- With no room for both, the line is still no wider than the pane.
 	local narrow = build(s, "demo-e1.3", 8)
 	value = text_of(narrow.lines[narrow.links[1].line])
-	eq(value, " ◐ demo…")
+	eq(value, " › ◐ de…")
 end
 
 local function test_must_complete_first_keeps_the_rest()
@@ -441,12 +444,12 @@ local function test_must_complete_first_keeps_the_rest()
 	eq(find(result, "Waiting on"), nil)
 	local at = find(result, "Must complete first")
 	assert(at, dump(result))
-	eq(text_of(result.lines[at + 1]), "   demo-x9  not loaded")
+	eq(text_of(result.lines[at + 1]), " › demo-x9  not loaded")
 	result = build(loaded("list_all"), "demo-d1")
 	eq(find(result, "Waiting on"), nil)
 	at = find(result, "Must complete first")
 	assert(at, dump(result))
-	eq(text_of(result.lines[at + 1]):match("^ ✓ demo%-x9  "), " ✓ demo-x9  ", dump(result))
+	eq(text_of(result.lines[at + 1]):match("^ › ✓ demo%-x9  "), " › ✓ demo-x9  ", dump(result))
 	-- An open one and a closed one: each under its own heading.
 	s = loaded({
 		{ id = "a", title = "A", dependencies = { waits("a", "b"), waits("a", "c") } },
@@ -456,7 +459,7 @@ local function test_must_complete_first_keeps_the_rest()
 	s.blocked_by = {}
 	eq(
 		dump(build(s, "a")):match("\n\n(.*)"),
-		table.concat({ "Waiting on", " ○ b  B", "", "Must complete first", " ✓ c  C" }, "\n")
+		table.concat({ "Waiting on", " › ○ b  B", "", "Must complete first", " › ✓ c  C" }, "\n")
 	)
 end
 
@@ -470,8 +473,8 @@ local function test_waiting_on_fork()
 	s.blocked_by = {}
 	local result = build(s, "a")
 	local heading = find(result, "Waiting on")
-	eq(text_of(result.lines[heading + 1]), " ○ b  B")
-	eq(text_of(result.lines[heading + 2]), " ○ c  C")
+	eq(text_of(result.lines[heading + 1]), " › ○ b  B")
+	eq(text_of(result.lines[heading + 2]), " › ○ c  C")
 	eq(result.lines[heading + 3], nil, "nothing deeper")
 	eq(#result.links, 2)
 end
