@@ -187,6 +187,10 @@ local function register(name, title, is_demo)
 			end,
 		},
 		close = function(self)
+			local app = self.cache and self.cache.app
+			if app and app.on_close then
+				app:on_close()
+			end
 			unregister(self)
 		end,
 	})

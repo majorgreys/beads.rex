@@ -123,6 +123,7 @@ local function setup(opts)
 		helper = opts.helper,
 		runner = not opts.helper and runner or nil,
 		snapshot = opts.snapshot,
+		copies = opts.copies or {},
 	})
 	if opts.helper then
 		t.sent = opts.helper.sent
@@ -2087,6 +2088,251 @@ function tests.test_Y_copies()
 	eq(t:toast(), "copied a brief for demo-r2")
 	app:key({ key = "y", text = "y" })
 	eq(t.block.copied, "demo-r2")
+end
+
+-- The read copy
+
+local COPY = "/copies/demo/.beads"
+local PULLED = "Pulling from Dolt remote...\nPull complete.\n"
+local CLAIMED = '{"data":[{"id":"demo-e1.4","title":"Hang the door","status":"in_progress","priority":2,'
+	.. '"issue_type":"task","assignee":"kim","updated_at":"2026-12-24T10:00:00Z"}],"schema_version":1}'
+
+local function with_copy(opts)
+	opts = opts or {}
+	opts.settings = opts.settings or {}
+	opts.settings.projects = opts.settings.projects or { demo = { dir = "/work/demo", read_beads_dir = COPY } }
+	return setup(opts)
+end
+
+-- A viewer on a copy, loaded, checked and pulled once, with the list read again after the pull.
+local function on_copy(opts)
+	local t = with_copy(opts)
+	local app = t:load()
+	t:answer("context")
+	t:answer("dolt", PULLED)
+	t:answer("list")
+	t:projections()
+	return t, app
+end
+
+function tests.test_reads_go_to_the_copy_and_writes_to_the_project()
+	local t = with_copy()
+	local app = t:load()
+	for _, req in ipairs(t.sent) do
+		if req.answered then
+			eq(req.beads_dir, COPY, argv(req))
+		end
+	end
+	eq(app:reads_copy(), true)
+	-- After the first round: the project itself is asked what it is, and the copy is pulled.
+	local central = t:waiting("context")[1]
+	eq(tostring(central.beads_dir), "nil", "the check reads the project itself")
+	local pulled = t:waiting("dolt")[1]
+	eq(argv(pulled) .. " " .. pulled.beads_dir, "dolt pull " .. COPY)
+	eq(pulled.timeout, 10)
+	eq(app:copy_state().pulled, false, "what the copy holds is of an unknown age")
+	eq(app:write("claim", { id = "demo-e1.4" }), nil, "no write before the copy is checked")
+	t:answer("context")
+	t:answer("dolt", PULLED)
+	eq(t:argvs("list"), "list --limit 0 --readonly --json", "the list again, from what the pull brought")
+	t:answer("list")
+	t:projections()
+	eq(app:copy_state().pulled, true)
+	F.advance(7)
+	eq(app:age(), text_age(7), "as old as the pull")
+	-- A write goes to the project. The list waits for a pull, so it does not come from a copy without the write.
+	local ok, why = app:write("claim", { id = "demo-e1.4" })
+	eq(ok, true, why)
+	local wrote = t:waiting("update")[1]
+	eq(tostring(wrote.beads_dir), "nil", "the write goes to the project")
+	t:reply(wrote, CLAIMED)
+	eq(app.cache.store.by_id["demo-e1.4"].status, "in_progress", "shown at once from bd's answer")
+	eq(t:argvs("list"), "", "no list from the copy before it has the write")
+	eq(t:argvs("dolt"), "dolt pull")
+	t:step(10)
+	eq(t:argvs("list"), "", "no poll while the copy is pulled")
+	t:answer("dolt", PULLED)
+	eq(t:argvs("list"), "list --limit 0 --readonly --json")
+end
+
+function tests.test_the_copy_is_pulled_once_a_minute()
+	local t = on_copy()
+	local pulls = 0
+	for _ = 1, 125 do
+		t:step(1)
+		for _, req in ipairs(t:waiting("list")) do
+			t:reply(req, REPLY.list)
+			t:projections()
+		end
+		for _, req in ipairs(t:waiting("dolt")) do
+			pulls = pulls + 1
+			t:reply(req, PULLED)
+		end
+	end
+	eq(pulls, 2, "two pulls in two minutes, however often the list is read")
+	-- r pulls at once.
+	t.app:refresh()
+	t:answer("list")
+	t:projections()
+	eq(t:argvs("dolt"), "dolt pull", "a refresh pulls the copy")
+end
+
+function tests.test_a_failed_pull_is_said_and_the_copy_still_read()
+	local t, app = on_copy()
+	app:refresh()
+	t:answer("list")
+	t:projections()
+	t:answer("dolt", ran(1, "", "Error: remote unreachable"))
+	eq(app:copy_state().failed, "remote unreachable")
+	eq(t:waiting("list")[1].beads_dir, COPY, "the copy is read as it is")
+	t:answer("list")
+	t:projections()
+	eq(app:reads_copy(), true)
+	-- The next pull that works clears it.
+	app:refresh()
+	t:answer("list")
+	t:projections()
+	t:answer("dolt", PULLED)
+	eq(app:copy_state().failed, nil)
+end
+
+function tests.test_a_copy_that_cannot_be_read_gives_way_to_the_project()
+	local t = with_copy()
+	local app = t.app
+	app:start()
+	t:answer("version")
+	t:answer("context")
+	t:answer("list", ran(1, "", "Error: no beads database found"))
+	eq(app:reads_copy(), false)
+	eq(t:toast(), "read copy cannot be read: no beads database found; reading the project")
+	local again = t:waiting("context")[1]
+	eq(tostring(again.beads_dir), "nil", "the project itself is read")
+	t:answer("context")
+	eq(tostring(t:waiting("list")[1].beads_dir), "nil")
+	t:answer("list")
+	t:projections()
+	eq(t:argvs("dolt"), "", "and not pulled")
+	eq(app:write("claim", { id = "demo-e1.4" }), true, "the project is written to as without a copy")
+	-- r tries the copy again.
+	app:refresh()
+	eq(t:waiting("context")[1].beads_dir, COPY)
+end
+
+function tests.test_a_copy_of_another_project_gives_way_to_the_project()
+	local t = with_copy()
+	local app = t:load()
+	t:answer("context", '{"beads_dir":"/work/demo/.beads","project_id":"p-2"}')
+	eq(app:reads_copy(), false)
+	eq(t:toast(), "read copy is another project; reading the project")
+	eq(#app.cache.rows, 0, "the other project's rows are gone")
+	eq(app.cache.store.by_id["demo-e1"], nil)
+	eq(app:write("create", { title = "x" }), nil, "no write before the project's own list")
+	eq(tostring(t:waiting("context")[1].beads_dir), "nil")
+	t:answer("context")
+	t:answer("list")
+	t:projections()
+	eq(app.cache.store.by_id["demo-e1"] ~= nil, true)
+	eq(app:write("claim", { id = "demo-e1.4" }), true, "the project's own rows may be written to")
+end
+
+function tests.test_the_check_waits_for_what_the_copy_says_it_is()
+	local t = with_copy()
+	local app = t.app
+	app:start()
+	t:answer("version")
+	t:answer("context", lost("timeout", false))
+	t:answer("list")
+	t:projections()
+	eq(#t:waiting("context"), 1, "the copy is asked again, and the project is not yet")
+	eq(t:waiting("context")[1].beads_dir, COPY)
+	eq(app:write("claim", { id = "demo-e1.4" }), nil, "no write meanwhile")
+	t:answer("context")
+	t:answer("list")
+	t:projections()
+	local central = t:waiting("context")[1]
+	eq(tostring(central.beads_dir), "nil", "now the project")
+	t:reply(central, lost("timeout", false))
+	local ok, why = app:write("claim", { id = "demo-e1.4" })
+	eq(ok, nil)
+	eq(why, "checking the read copy against the project (lost: timeout); write not sent")
+end
+
+function tests.test_a_viewer_that_closes_lets_go_of_its_pull()
+	local copies = {}
+	local one = with_copy({ copies = copies })
+	one:load()
+	eq(#one:waiting("dolt"), 1)
+	one.app:on_close()
+	local two = with_copy({ copies = copies })
+	two:load()
+	eq(#two:waiting("dolt"), 1, "the next viewer pulls at once")
+	one:answer("dolt", PULLED)
+	eq(#one:waiting("list"), 0, "the answer to the closed one does nothing")
+end
+
+function tests.test_failed_pulls_come_further_apart()
+	local t = on_copy()
+	local at = {}
+	for _ = 1, 500 do
+		t:step(1)
+		for _, req in ipairs(t:waiting("list")) do
+			t:reply(req, REPLY.list)
+			t:projections()
+		end
+		for _, req in ipairs(t:waiting("dolt")) do
+			at[#at + 1] = rex.time.monotonic()
+			t:reply(req, ran(1, "", "Error: remote unreachable"))
+		end
+	end
+	eq(#at >= 3, true, "pulled " .. #at .. " times")
+	eq(at[2] - at[1] >= 120 and at[3] - at[2] >= 240, true, table.concat(at, " "))
+end
+
+function tests.test_a_folder_takes_the_copy_of_the_project_that_holds_it()
+	local function first(options, projects, real)
+		F.install()
+		for path, to in pairs(real or {}) do
+			F.fs.real[path] = to
+		end
+		local t = setup({ options = options, settings = { projects = projects } })
+		t.app:start()
+		return t.sent[1], t
+	end
+	local projects = {
+		work = { dir = "/work", read_beads_dir = "/copies/work/.beads" },
+		demo = { dir = "/work/demo", read_beads_dir = COPY },
+		barn = { dir = "/barn", read_beads_dir = "/copies/barn/.beads" },
+	}
+	eq(first({ dir = "/work/demo/src" }, projects).beads_dir, COPY, "the project nearest the folder")
+	eq(first({ dir = "/work/other" }, projects).beads_dir, "/copies/work/.beads")
+	eq(tostring(first({ dir = "/workshop" }, projects).beads_dir), "nil", "a name that only starts the same")
+	eq(first({ project = "barn" }, projects).beads_dir, "/copies/barn/.beads", "a named project")
+	local shadowed = { work = projects.work, demo = { dir = "/work/demo" } }
+	eq(tostring(first({ dir = "/work/demo/src" }, shadowed).beads_dir), "nil", "the nearest project has no copy")
+	local req, t = first({ dir = "/work/demo" }, projects, { [COPY] = false })
+	eq(tostring(req.beads_dir), "nil", "a copy that is not there")
+	eq(t:toast(), "no read copy at " .. COPY .. "; reading the project")
+end
+
+function tests.test_without_pulls_the_copy_is_read_as_it_is()
+	local t = with_copy({ settings = { pull = false } })
+	local app = t:load()
+	eq(t:argvs("dolt"), "", "never pulled")
+	t:answer("context")
+	F.advance(3)
+	eq(app:age(), text_age(3), "its age is that of the read")
+	eq(app:write("claim", { id = "demo-e1.4" }), true)
+	t:reply(t:waiting("update")[1], CLAIMED)
+	eq(t:argvs("list"), "list --limit 0 --readonly --json", "the list follows the write at once")
+end
+
+function tests.test_viewers_of_one_copy_share_its_pulls()
+	local copies = {}
+	local one = with_copy({ copies = copies })
+	one:load()
+	local two = with_copy({ copies = copies })
+	two:load()
+	eq(#one:waiting("dolt") + #two:waiting("dolt"), 1, "one pull for both")
 end
 
 local names = {}

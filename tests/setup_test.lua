@@ -176,7 +176,10 @@ function tests.test_setup_validates()
 		{ { bd = "./bd" }, 'bd: want a binary name or an absolute path, not the relative path "./bd"', "bd", "bd" },
 		{ { bd = "" }, "bd: want a binary name or an absolute path, not an empty string", "bd", "bd" },
 		{ { bd = 7 }, "bd: want a binary name or an absolute path, not 7", "bd", "bd" },
-		{ { projects = "shed" }, "projects: want a table of name = { dir = , beads_dir = }, not shed" },
+		{
+			{ projects = "shed" },
+			"projects: want a table of name = { dir = , beads_dir = , read_beads_dir = }, not shed",
+		},
 		{ { projects = { shed = "/work/shed" } }, "projects.shed: want a table with a dir or a beads_dir" },
 		{ { projects = { shed = {} } }, "projects.shed: want a table with a dir or a beads_dir" },
 		{ { projects = { shed = { dir = 3 } } }, "projects.shed.dir: want an absolute path, not 3" },
@@ -546,6 +549,32 @@ function tests.test_cache_setting()
 			"cache: want false or a number of seconds above 0"
 		)
 	end
+end
+
+function tests.test_pull_setting()
+	eq(settings.validate({}).pull, 60, "the default")
+	eq(settings.validate({ pull = false }).pull, false)
+	eq(settings.validate({ pull = 120 }).pull, 120)
+	for _, bad in ipairs({ 0, -1, 0 / 0, math.huge, "60", true }) do
+		local chosen, errors = settings.validate({ pull = bad })
+		eq(chosen.pull, 60, tostring(bad))
+		eq(
+			errors[1]:match("^pull: want false or a number of seconds above 0"),
+			"pull: want false or a number of seconds above 0"
+		)
+	end
+end
+
+function tests.test_a_project_may_name_a_read_copy()
+	local s, errors =
+		settings.validate({ projects = { shed = { dir = "/work/shed", read_beads_dir = "/copies/shed/.beads" } } })
+	eq(table.concat(errors, " | "), "")
+	eq(s.projects.shed.read_beads_dir, "/copies/shed/.beads")
+	s, errors = settings.validate({ projects = { shed = { read_beads_dir = "/copies/shed/.beads" } } })
+	eq(errors[1], "projects.shed: want a table with a dir or a beads_dir", "a copy alone is no project")
+	eq(s.projects.shed, nil)
+	s, errors = settings.validate({ projects = { shed = { dir = "/work/shed", read_beads_dir = "copies" } } })
+	eq(errors[1], "projects.shed.read_beads_dir: want an absolute path, not copies")
 end
 
 local names = {}

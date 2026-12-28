@@ -508,6 +508,59 @@ function tests.test_sync_runner_refuses_a_gap()
 	eq(#F.exec.calls, 0, "nothing was started")
 end
 
+function tests.test_a_read_copy_takes_the_reads()
+	local copied = { dir = "/work/shed", beads_dir = "/work/shed/.beads", read_beads_dir = "/copies/shed/.beads" }
+	local c, sent = client()
+	c:list(copied, {}, none)
+	c:show(copied, "t-1", none)
+	c:context(copied, none)
+	c:context(copied, none, { central = true })
+	c:claim(copied, "t-1", none)
+	c:create(copied, { title = "x", type = "task", priority = 2 }, none)
+	local where = {}
+	for i, req in ipairs(sent) do
+		where[i] = req.args[1] .. "=" .. tostring(req.beads_dir)
+	end
+	eq(
+		table.concat(where, " "),
+		"list=/copies/shed/.beads show=/copies/shed/.beads context=/copies/shed/.beads"
+			.. " context=/work/shed/.beads update=/work/shed/.beads create=/work/shed/.beads"
+	)
+	eq(sent[5].prepare.args[1], "show", "the check before a write")
+	-- Without a beads_dir, a write goes to the project of the folder.
+	c, sent = client()
+	c:claim({ dir = "/work/shed", read_beads_dir = "/copies/shed/.beads" }, "t-1", none)
+	eq(sent[1].beads_dir, nil)
+end
+
+function tests.test_pull()
+	local copied = { dir = "/work/shed", read_beads_dir = "/copies/shed/.beads" }
+	local c, sent = client()
+	c:pull(copied, none)
+	argv(sent[1].args, { "dolt", "pull" })
+	eq(sent[1].beads_dir, "/copies/shed/.beads")
+	eq(sent[1].timeout, 10)
+	eq(sent[1].write, nil, "nothing the user asked for: it goes with its block")
+	local got = answered(function(cc, cb)
+		cc:pull(copied, cb)
+	end, ran(0, "Pulling from Dolt remote...\nPull complete.\n"))
+	eq(got.ok, true, "no JSON: the exit code is the answer")
+	got = answered(function(cc, cb)
+		cc:pull(copied, cb)
+	end, ran(1, "", "Error: failed to pull: remote unreachable"))
+	eq(got.ok, false)
+	eq(got.message, "Error: failed to pull: remote unreachable")
+	got = answered(function(cc, cb)
+		cc:pull(copied, cb)
+	end, { ok = false, error = "timeout", message = "no answer from bd in 30 s" })
+	eq(got.kind, "timeout")
+	local refused
+	c:pull({ dir = "/work/shed" }, function(r)
+		refused = r
+	end)
+	eq(refused.ok, false, "no copy, no pull")
+end
+
 local names = {}
 for name in pairs(tests) do
 	names[#names + 1] = name

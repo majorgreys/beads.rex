@@ -257,19 +257,47 @@ holds the issue actions. The touch controls are laid out for at least 22 columns
 | Setting | Default | Meaning |
 |---|---|---|
 | `bd` | `"bd"` | a name that is looked for on the PATH of your login shell, or an absolute path; `~/` is your home folder |
-| `projects` | `{}` | `name = { dir = "/path" }` or `name = { beads_dir = "/path/.beads" }` |
+| `projects` | `{}` | `name = { dir = "/path" }` or `name = { beads_dir = "/path/.beads" }`, with `read_beads_dir = "/path/.beads"` for a [read copy](#a-read-copy) |
 | `default_project` | none | the project of a block that is opened with no folder |
 | `scope` | `"focus"` | `"focus"`, `"open"`, `"all"` or `"closed"`, until you choose another; `"ready"` is read as `"focus"` |
 | `view` | `"tree"` | `"tree"` or `"list"`, until you choose another |
 | `layout` | `"side"` | where a block 100 columns wide and 24 lines tall puts the detail: `"side"` by side with the list, or `"below"` it. A smaller block lays out as it always does. A block keeps what `v` chose |
 | `poll` | `{ focused = 5, unfocused = 15, idle = 60 }` | seconds between reads; `false` turns them off |
 | `cache` | `600` | seconds that what a viewer read is drawn at once by the next one to open on the project, while that one reads bd again; `false` keeps nothing |
+| `pull` | `60` | seconds between two pulls of a project's read copy while a viewer of it is open; `false` never pulls, for a copy that something else keeps up to date |
 | `keys` | `{}` | a command's name to a key or a list of keys, such as `{ close = "X" }` |
 | `popup` | `{ placement = "center", size = { width = 0.85, height = 0.85 } }` | where the popup opens, as fractions of the window |
 | `pane` | `{ placement = "right", size = { width = 64 } }` | `"left"` or `"right"`, and columns or a fraction |
 | `show_on_rest` | `true` | ask bd for the comments of the issue that the cursor rests on |
 
 The names of the commands for `keys` are the method names that `rex block inspect BLOCK` lists.
+
+### A read copy
+
+When the project's Dolt server is far away, each read waits on it. A read copy is a second `.beads` folder that
+follows the project's Dolt remote, so that reads stay on your machine:
+
+```lua
+projects = {
+  shed = { dir = "~/src/shed", read_beads_dir = "~/.local/share/shed-copy/.beads" },
+}
+```
+
+- Make it with `bd bootstrap` in a folder whose `.beads/config.yaml` names the remote as `sync.remote`. Not with
+  `bd init --remote`, whose own first commit turns every later pull into a merge.
+- The viewer reads the copy and writes to the project as ever. It never writes to the copy.
+- It pulls the copy (`bd dolt pull`) every `pull` seconds while a viewer of it is open, after each of its own
+  writes, and on `r`. A read waits while a pull runs.
+- The footer says `copy · 40 s`: the copy's age since the last pull that worked, and what the last one said if it
+  failed.
+- Writes wait until the copy has been checked to be the same project as the project itself, by bd's project ID.
+- A copy that cannot be read, or that holds another project, is set aside, and the viewer says so and reads the
+  project. `r` tries the copy again.
+- A block opened on a folder uses the copy of the project whose `dir` holds that folder.
+- Pulls come with the polls: with `poll = false` the copy is pulled only after a write and on `r`.
+- bd has every piece of this but no name for it. Keep the copy's bd at the version that writes to the project, and
+  give the copy no `dolt.local-only`, which turns pulls off. Every read the viewer makes is `--readonly`, which keeps
+  bd from committing in the copy (`bd ready` otherwise wakes deferred issues and commits that).
 
 ## Tested with
 

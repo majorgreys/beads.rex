@@ -49,6 +49,9 @@ local UNSAID = "bd did not say what it did"
 local App = {}
 App.__index = App
 
+-- What the viewers of this plugin process know of each read copy, by its folder: see copy_of.
+local COPIES = {}
+
 local function now()
 	return rex.time.monotonic()
 end
@@ -104,6 +107,7 @@ function App.of(block, deps)
 		is_new = is_new,
 		marks = 0,
 		snapshot = deps.snapshot,
+		copies = deps.copies or COPIES,
 	}, App)
 	if deps.runner then
 		app.runner = deps.runner
@@ -238,6 +242,23 @@ local function resolve(opts, settings)
 	if not project.dir then
 		return nil, "the project " .. tostring(name) .. " names no folder", "give it a dir or a beads_dir"
 	end
+	-- The read copy: the named project's, or that of the project in the settings whose dir holds this folder.
+	local copy = from.read_beads_dir
+	if not name and type(settings.projects) == "table" then
+		-- The nearest such project, whether it has a copy or not.
+		local best = 0
+		for _, other in pairs(settings.projects) do
+			local dir = type(other) == "table" and type(other.dir) == "string" and folder(other.dir)
+			local holds = dir and (project.dir == dir or project.dir:sub(1, #dir + 1) == dir .. "/")
+			if holds and #dir > best then
+				best, copy = #dir, other.read_beads_dir
+			end
+		end
+	end
+	if copy then
+		project.read_beads_dir = type(copy) == "string" and copy ~= "" and folder(copy) or nil
+		project.copy_missing = not project.read_beads_dir and tostring(copy) or nil
+	end
 	return project
 end
 
@@ -266,6 +287,9 @@ local function open_project(self)
 	end
 	state.project = project
 	cache.error = nil
+	if project.copy_missing then
+		self:say("no read copy at " .. project.copy_missing .. "; reading the project", { error = true, sticky = true })
+	end
 	return true
 end
 
@@ -313,6 +337,167 @@ end
 local function mark(self)
 	self.marks = self.marks + 1
 	return self.marks
+end
+
+-- The read copy
+
+-- The first line of what bd said of a failure, without its "Error:".
+local function bd_said(result)
+	local line = issue.line(result.message) or tostring(result.kind)
+	return (line:gsub("^Error:%s*", ""))
+end
+
+-- A pull that has not answered in this long is taken to be lost. One whose viewer closes is let go at once.
+local PULL_LOST = 60
+-- After a failed pull the next waits this many times longer for each failure in a row, up to PULL_LONGEST seconds.
+local PULL_LONGEST = 600
+
+-- What the viewers in this plugin know of a read copy, shared by them: { pulled_at, tried_at, pulling (since when),
+-- pull (the one under way), owner (the viewer that asked for it), again, failed, failures }. Nil when this viewer reads the project itself.
+local function copy_of(self)
+	local project = self.state.project
+	local dir = project and project.read_beads_dir
+	if not dir then
+		return nil
+	end
+	local copy = self.copies[dir]
+	if not copy then
+		copy = {}
+		self.copies[dir] = copy
+	end
+	return copy
+end
+
+function App:reads_copy()
+	return copy_of(self) ~= nil
+end
+
+local function pulls(self)
+	return self.settings.pull ~= false
+end
+
+local function pulling(copy)
+	return copy.pulling ~= nil and now() - copy.pulling < PULL_LOST
+end
+
+-- Pulls the read copy when it is due, or at once with `force`, and reads the list again from what it brought. One
+-- pull at a time for each copy: a force while one runs pulls again after it, since that one may have started
+-- before what it is forced for.
+local function pull(self, force)
+	local copy = copy_of(self)
+	if not copy or not pulls(self) then
+		return
+	elseif pulling(copy) then
+		copy.again = copy.again or force
+		return
+	end
+	local every = self.settings.pull or 60
+	if (copy.failures or 0) > 0 then
+		every = math.min(PULL_LONGEST, every * 2 ^ copy.failures)
+	end
+	if not force and now() - (copy.tried_at or -math.huge) < every then
+		return
+	end
+	local mine = {}
+	copy.pulling, copy.pull, copy.owner, copy.tried_at, copy.again = now(), mine, self, now(), nil
+	local project = self.state.project
+	self.client:pull(project, function(result)
+		if copy.pull ~= mine then
+			return -- let go when its viewer closed, or given up as lost
+		end
+		copy.pulling, copy.pull, copy.owner = nil, nil, nil
+		if result.ok then
+			copy.pulled_at, copy.failed, copy.failures = now(), nil, 0
+		else
+			copy.failed, copy.failures = bd_said(result), (copy.failures or 0) + 1
+		end
+		if self.state.project ~= project then
+			return
+		end
+		if copy.again then
+			return pull(self, true)
+		end
+		self:reload()
+	end)
+end
+
+-- The block is closing: a pull it asked for will not be answered to it, so the copy is free for the next.
+function App:on_close()
+	for _, copy in pairs(self.copies) do
+		if copy.owner == self then
+			-- It may never have run: the next viewer pulls at once.
+			copy.pulling, copy.pull, copy.owner, copy.tried_at = nil, nil, nil, nil
+		end
+	end
+end
+
+-- What the viewer says of the copy in the footer: nil when it reads the project itself.
+function App:copy_state()
+	local copy = copy_of(self)
+	if not copy then
+		return nil
+	end
+	return { failed = copy.failed, pulled = self.cache.fetched_at ~= nil, pulling = pulling(copy) }
+end
+
+-- Reads the project itself from now on, and says why. The copy is set aside in the project, for `r` to try again.
+local function drop_copy(self, why, foreign)
+	local cache, project = self.cache, self.state.project
+	if not project.read_beads_dir then
+		return
+	end
+	if foreign then
+		-- What is on screen is another project's: not a row of it may be written to, nor kept for the next viewer.
+		if self.snapshot then
+			self.snapshot:clear(snapshot_of.key(project))
+		end
+		cache.store, cache.rows, cache.loaded, cache.round = store.new(), {}, nil, nil
+		cache.last_all, cache.last_raw = nil, nil
+		self:rebuild(false)
+	end
+	-- Until the project's own list is in, the rows are the copy's.
+	cache.from_copy = true
+	project.set_aside, project.read_beads_dir = project.read_beads_dir, nil
+	self:say("read copy " .. why .. "; reading the project", { error = true, sticky = true })
+	-- The copy's context names its own folder: the project's is read again, and is no other project for it.
+	cache.context, cache.live_context, cache.copy_checked = nil, nil, nil
+	self:load(false)
+end
+
+-- Once a copy has been read from: that it is the same project as the project itself, by bd's project ID. Writes
+-- wait for it.
+local function check_copy(self)
+	local cache = self.cache
+	if not copy_of(self) or cache.copy_checked ~= nil or cache.inflight.central then
+		return
+	end
+	if not cache.live_context then
+		-- What the copy says it is has not been heard yet (the read failed, or the snapshot's stands in): ask again.
+		return self:load(false)
+	end
+	local mine = mark(self)
+	cache.inflight.central = mine
+	self.client:context(self.state.project, function(result)
+		if cache.inflight.central ~= mine then
+			return
+		end
+		cache.inflight.central = nil
+		if not result.ok then
+			-- Asked again after the next list. Until then writes say why they wait.
+			cache.check_failed = bd_said(result)
+			return self:redraw()
+		end
+		local id = issue.line(result.data.project_id)
+		local copied = cache.live_context and cache.context and issue.line(cache.context.project_id)
+		if not (id and copied) then
+			cache.check_failed = "no project ID to compare"
+			return self:redraw()
+		elseif id ~= copied then
+			return drop_copy(self, "is another project", true)
+		end
+		cache.copy_checked, cache.check_failed = true, nil
+		self:redraw()
+	end, { central = true })
 end
 
 -- Sends a read, unless the one before it in `slot` has not answered. send(cb) asks; apply(result) gets the answer,
@@ -382,9 +567,16 @@ end
 
 local ask_settings
 
+-- What a read of the copy fails with when the copy is what is wrong, not bd's being slow or busy.
+local COPY_BROKEN = { refused = true, not_project = true, unreachable = true, bad_json = true, bad_shape = true }
+
 -- The list could not be read: what is on screen stays, and the next try comes later.
 local function round_failed(self, result)
 	local cache = self.cache
+	if copy_of(self) and COPY_BROKEN[result.kind] then
+		cache.staged, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil
+		return drop_copy(self, "cannot be read: " .. bd_said(result))
+	end
 	ask_settings(self)
 	cache.staged, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil
 	if result.kind == "queued" then
@@ -404,9 +596,19 @@ local function round_done(self)
 	ask_settings(self)
 	cache.failures, cache.error = 0, nil
 	cache.fetched_at, cache.polled_at = now(), now()
+	if copy_of(self) and pulls(self) then
+		-- What the copy holds is as old as its last pull before the list was asked for; nil before the first one.
+		cache.fetched_at = cache.round_pulled_at
+	end
 	-- The list has what we wrote, or shows that it was not made: what goes from now on is others' doing.
 	cache.ours = {}
 	schedule(self)
+	if not copy_of(self) then
+		cache.from_copy = nil
+	end
+	check_copy(self)
+	pull(self, cache.pull_now)
+	cache.pull_now = nil
 	-- A list says nothing about an issue it does not hold, so when the detail shows one of those it is asked for
 	-- after every list. One that is listed is asked for again when its row has changed; the first time is the
 	-- cursor's to ask.
@@ -525,6 +727,8 @@ function App:load_list(opts)
 	end
 	local sent = { all = LISTS_ALL[state.scope] == true, first = opts and opts.first, manual = opts and opts.manual }
 	self.cache.list_all = sent.all
+	local copy = copy_of(self)
+	self.cache.round_pulled_at = copy and copy.pulled_at
 	self:redraw()
 	return read(self, "list", function(cb)
 		self.client:list(state.project, sent, cb)
@@ -564,6 +768,9 @@ end
 
 local function on_context(self, result)
 	local project, cache = self.state.project, self.cache
+	if not result.ok and copy_of(self) and COPY_BROKEN[result.kind] then
+		return drop_copy(self, "cannot be read: " .. bd_said(result))
+	end
 	if not result.ok then
 		set_error(self, result)
 		return hung(self, result)
@@ -714,7 +921,17 @@ function App:refresh()
 	if not self.cache.resolved and not open_project(self) then
 		return
 	end
-	self.cache.detail_refresh = true
+	local cache = self.cache
+	cache.detail_refresh, cache.pull_now = true, true
+	-- A copy that was not there may be by now.
+	if self.state.project.copy_missing and not open_project(self) then
+		return
+	end
+	local project = self.state.project
+	if project.set_aside then
+		project.read_beads_dir, project.set_aside = project.set_aside, nil
+		cache.context, cache.live_context, cache.copy_checked = nil, nil, nil
+	end
 	self:load(false)
 end
 
@@ -738,6 +955,7 @@ function App:tick()
 		or self.settings.poll == false
 		or reading(self)
 		or cache.preview and cache.inflight.context
+		or copy_of(self) and pulling(copy_of(self))
 	then
 		return
 	end
@@ -1598,6 +1816,17 @@ local SAID = {
 
 -- bd's answer to a write. Nothing here sends the write again: one that may have been made is said to be so, and
 -- the list is read again to see.
+-- After a write: the list again, to see what it made. With a read copy, the copy is pulled first, and the list
+-- being read from the copy is given up, since the copy had not got the write when it was asked.
+local function changed(self)
+	local cache = self.cache
+	if copy_of(self) and pulls(self) then
+		cache.staged, cache.inflight.list, cache.inflight.ready, cache.inflight.blocked = nil, nil, nil, nil
+		return pull(self, true)
+	end
+	self:reload()
+end
+
 local function wrote(self, id, op, result)
 	local cache = self.cache
 	local made
@@ -1616,20 +1845,20 @@ local function wrote(self, id, op, result)
 		if op == "create" then
 			self:select(made.id)
 		end
-		self:reload()
+		changed(self)
 	elseif result.ok then
 		-- bd said yes and not to what, as a create can.
 		self:say(UNSAID .. "; " .. MAY_HAVE, { error = true, sticky = true })
-		self:reload()
+		changed(self)
 	elseif result.kind == "stale" then
 		self:say((id or "the issue") .. " changed; reloaded")
-		self:reload()
+		changed(self)
 	elseif result.may_have_run then
 		-- It reached bd, and how far bd got is not known. Said until the next key, and the list is read to see.
 		cache.ours[id or NEW] = true
 		local what = LOST[result.kind] and "no answer" or tostring(result.message)
 		self:say(what .. "; " .. MAY_HAVE, { error = true, sticky = true })
-		self:reload()
+		changed(self)
 	elseif result.kind == "queued" then
 		-- The helper had other requests for all its time, so bd never saw it.
 		self:say("bd was busy; not sent — try again", { error = true })
@@ -1706,6 +1935,11 @@ function App:write(op, args, on_result)
 		return refuse(self, "no project is open")
 	elseif cache.preview then
 		return refuse(self, "waiting for live project data; write not sent")
+	elseif copy_of(self) and not cache.copy_checked then
+		local why = cache.check_failed and " (" .. cache.check_failed .. ")" or ""
+		return refuse(self, "checking the read copy against the project" .. why .. "; write not sent")
+	elseif cache.from_copy then
+		return refuse(self, "reading the project; write not sent")
 	elseif op == "create" then
 		return create(self, args, on_result)
 	end
