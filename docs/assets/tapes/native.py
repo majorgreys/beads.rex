@@ -24,7 +24,9 @@ main { overflow: hidden; border: 1px solid #576574; border-radius: 11px;
        background: white; box-shadow: 0 12px 28px #080f1990; }
 header { font: 600 13px -apple-system, sans-serif; padding: 8px 12px;
          background:#eef1f4; border-bottom: 1px solid #d5dce3; color: #49586b; }
-section { padding: 10px 12px 8px; font: 14px/17px Menlo, monospace; }
+section { position: relative; padding: 10px 12px 8px; font: 14px/17px Menlo, monospace; }
+.click { position: absolute; width: 17px; height: 17px; border: 2px solid #1754a3;
+         border-radius: 50%; box-shadow: 0 0 0 1px #ffffff; transform: translate(-50%, -50%); }
 section > div { font-family: Menlo, monospace !important; }
 /* The headless Rex server resolves these two theme-dependent cells as dark. Match the light palette above. */
 section [style*="background-color: rgb(40, 48, 64)"] { background-color: #e8eef8 !important; }
@@ -38,19 +40,27 @@ def run(args, cwd):
 
 def main():
     shots, out = (Path(arg).resolve() for arg in sys.argv[1:])
-    times = [(name, float(seconds)) for name, seconds in
-             (line.split("\t") for line in (shots / "timeline.tsv").read_text().splitlines())]
+    times = []
+    for line in (shots / "timeline.tsv").read_text().splitlines():
+        name, seconds, *extra = line.split("\t")
+        click = tuple(map(int, extra[0].split(","))) if extra and extra[0] else ()
+        times.append((name, float(seconds), click))
     if not times:
         raise SystemExit("no Rex frames were captured")
     out.mkdir(parents=True, exist_ok=True)
     # Use a private directory rather than creating browser traces or results in the checkout.
     session = "beads-tape-" + shots.parent.name.rsplit(".", 1)[-1].lower()
     jobs = []
-    for name, _ in times:
+    for name, _, click in times:
         capture = (shots / f"{name}.html").read_text().strip()
         shell = shots / f"frame-{name}.html"
+        cue = ""
+        if click:
+            x, y = click
+            cue = (f'<span class="click" aria-hidden="true" style="left:calc(12px + {x + .5}ch);'
+                   f'top:{10 + (y + .5) * 17}px"></span>')
         shell.write_text(f'<!doctype html><meta charset="utf-8"><style>{STYLE}</style>'
-                         f'<main><header>Beads Demo</header><section>{capture}</section></main>')
+                         f'<main><header>Beads Demo</header><section>{capture}{cue}</section></main>')
         jobs.append([shell.as_uri(), str(shots / f"{name}.png")])
     script = shots / "rasterize.js"
     script.write_text(f"""async page => {{
@@ -79,15 +89,15 @@ def main():
 
     concat = shots / "frames.txt"
     concat.write_text("ffconcat version 1.0\n" + "".join(
-        f"file '{name}.png'\nduration {seconds:.4f}\n" for name, seconds in times)
+        f"file '{name}.png'\nduration {seconds:.4f}\n" for name, seconds, _ in times)
         + f"file '{times[-1][0]}.png'\n")
-    duration = sum(seconds for _, seconds in times)
+    duration = sum(seconds for _, seconds, _ in times)
     mp4 = out / "beads-light.mp4"
     run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-i", concat, "-t", f"{duration:.4f}",
          "-vf", "fps=24,format=yuv420p", "-c:v", "libx264", "-crf", "12", "-movflags", "+faststart", mp4], shots)
     webp = out / "beads-light.webp"
     mux = ["webpmux"]
-    for name, seconds in times:
+    for name, seconds, _ in times:
         run(["cwebp", "-quiet", "-lossless", "-z", "4", f"{name}.png", "-o", f"{name}.webp"], shots)
         mux.extend(["-frame", f"{name}.webp", f"+{round(seconds * 1000)}+0+0+0-b"])
     run([*mux, "-loop", "0", "-o", webp], shots)

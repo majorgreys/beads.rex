@@ -5,7 +5,7 @@ as a popup or a pane. It shows the issues of the project you are working in as a
 issue beside it, and lets you claim, close, reopen and create issues and set their status and priority.
 
 <p align="center">
-  <img alt="In the lighthouse demo, the Focus sidebar switches from Ready to assign to Blocked. An issue opens over the list and follows its blocker. Search narrows the list, a task is claimed and moved to Review, and a new issue named Polish the brass is created." src="docs/assets/popup-light.webp" width="880">
+  <img alt="In the lighthouse demo, clicking Blocked changes the Focus list. Clicking an issue opens its detail, and Enter follows its blocker. Search keeps the five sections in place and counts the matches. A task is claimed and a new issue named Polish the brass is created and opened." src="docs/assets/popup-light.webp" width="880">
 </p>
 
 Below 60 columns, as in a narrow pane or on a phone, it shows one thing at a time: the list, then the issue.
@@ -154,7 +154,9 @@ who has it, how many children are open, or its type. A search unfolds every sect
 
 A wide Focus popup puts sections in a sidebar and shows one section at a time. Click a section to browse it,
 then click an issue or press `↩` to open it. Detail opens over the list at 100×22 or larger; in a smaller
-sidebar popup it takes the block until you go back. `h` goes to the sidebar and `l` enters the section.
+sidebar popup it takes the block until you go back. In the overlay, clicking another section switches to it in
+one step. `h` goes to the sidebar and `l` enters the section. Search keeps the sections in place and separates
+the matches in the current section from the total.
 
 In the ordinary list, the cursor can stand on a heading. `h` on an issue goes to its heading, `h` on a heading
 folds it, `l` unfolds it or goes to its first issue, and `↩` or a tap folds or unfolds it. `Z` folds or unfolds all.

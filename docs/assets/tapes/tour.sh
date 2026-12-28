@@ -1,6 +1,6 @@
 #!/bin/sh
-# Drive the invented project in a Rex block. TOUR_BLOCK and TOUR_SESSION may name an existing demo.
-# TOUR_SHOTS records the actual Rex cells as HTML, with a hold time for each beat, instead of sleeping on the beat.
+# Drive the invented project in a wide Focus popup. TOUR_BLOCK and TOUR_SESSION may name an existing demo.
+# TOUR_SHOTS saves real Rex cells as HTML with hold times and optional click positions.
 set -eu
 
 rex=${REX:-rex}
@@ -10,7 +10,7 @@ shots=${TOUR_SHOTS:-}
 serial=0
 
 run() { "$rex" "$@" ${session:+-s "$session"}; }
-block=${TOUR_BLOCK:-$(run block new --json yt.lotus.beads.demo | grep -o 'block:[0-9a-f-]*' | tail -n 1)}
+block=${TOUR_BLOCK:-$(run block new --json yt.lotus.beads.demo '{"mode":"popup"}' | grep -o 'block:[0-9a-f-]*' | tail -n 1)}
 [ -n "$block" ] || { echo "tour: the demo block did not open" >&2; exit 1; }
 session=${session:-$block}
 if [ -n "$shots" ]; then
@@ -38,10 +38,29 @@ beat() {
 		serial=$((serial + 1))
 		name=$(printf '%04d' "$serial")
 		run capture -b "$block" --format=html >"$shots/$name.html"
-		printf '%s\t%s\n' "$name" "$1" >>"$shots/timeline.tsv"
+		printf '%s\t%s\t%s\n' "$name" "$1" "${2:-}" >>"$shots/timeline.tsv"
 	else
 		sleep "$1"
 	fi
+}
+
+tap() {
+	# Find the target in the actual rendered cells instead of hard-coding a row and column.
+	position=$(run capture -b "$block" --trim | python3 -c '
+import sys, unicodedata as u
+label = sys.argv[1]
+for y, line in enumerate(sys.stdin):
+    x = line.find(label)
+    if x >= 0:
+        col = sum(0 if u.combining(c) else 2 if u.east_asian_width(c) in ("W", "F") else 1 for c in line[:x])
+        print(f"{col},{y}")
+        break
+else:
+    sys.exit(f"tour: missing click target: {label}")
+' "$1")
+	run api call block.event "{\"block_id\":\"$block\",\"event\":{\"type\":\"mouse\",\"payload\":{\"action\":\"press\",\"button\":\"left\",\"mods\":\"\",\"x\":${position%,*},\"y\":${position#*,}}}}" >/dev/null
+	sleep "$pause"
+	beat 0.22 "$position"
 }
 
 word() {
@@ -62,56 +81,41 @@ word() {
 
 shown "Ready to assign"
 select_issue light-t7.1
-beat 1.65
-select_issue light-k3.4
-beat 0.8
-key enter
+beat 1.7
+tap "Blocked"
+shown "Test the beam at night"
+beat 1.35
+tap "Test the beam at night"
 shown "Waiting on"
-beat 1.65
-key b
+beat 2.65
+key enter
 shown "Will unblock"
-beat 1.65
-call escape '{}'
-beat 0.45
-call escape '{}'
+beat 2.15
+tap "Ready to assign"
+shown "Handrail is loose"
+beat 1.2
 key /
 word lens
-shown "of 12"
-beat 1.05
+shown "2 matches"
+beat 1.55
 key enter
-beat 0.5
+beat 0.85
 call escape '{}'
 
 select_issue light-t7.1
 beat 0.55
 key a
 shown "claimed light-t7.1"
-beat 1.25
-key s
-shown "Status"
-beat 0.8
-key r
-shown "→ review"
-beat 1.15
-
+beat 1.4
 key n
 shown "New issue"
-beat 0.65
+beat 0.85
 word "Polish the brass"
-beat 0.65
+beat 0.95
 key enter
 shown "Polish the brass"
 shown "created light-"
-beat 1.4
-key 3
-shown "Sell the old lens"
-beat 1.2
-key 2
-beat 0.9
-key 1
-beat 0.85
-key 'shift+/'
-shown "Help"
-beat 1.55
-key esc
-beat 0.65
+beat 2.05
+key enter
+shown "Part of"
+beat 2.2
