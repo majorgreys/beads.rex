@@ -25,7 +25,7 @@ main { overflow: hidden; border: 1px solid #576574; border-radius: 11px;
 header { font: 600 13px -apple-system, sans-serif; padding: 8px 12px;
          background:#eef1f4; border-bottom: 1px solid #d5dce3; color: #49586b; }
 section { position: relative; padding: 10px 12px 8px; font: 14px/17px Menlo, monospace; }
-.click { position: absolute; width: 17px; height: 17px; border: 2px solid #1754a3;
+.click { position: absolute; width: 12px; height: 12px; border: 2px solid #1754a3;
          border-radius: 50%; box-shadow: 0 0 0 1px #ffffff; transform: translate(-50%, -50%); }
 section > div { font-family: Menlo, monospace !important; }
 /* The headless Rex server resolves these two theme-dependent cells as dark. Match the light palette above. */
@@ -57,7 +57,8 @@ def main():
         cue = ""
         if click:
             x, y = click
-            cue = (f'<span class="click" aria-hidden="true" style="left:calc(12px + {x + .5}ch);'
+            left = "6px" if x < 0 else f"calc(12px + {x + .5}ch)"
+            cue = (f'<span class="click" aria-hidden="true" style="left:{left};'
                    f'top:{10 + (y + .5) * 17}px"></span>')
         shell.write_text(f'<!doctype html><meta charset="utf-8"><style>{STYLE}</style>'
                          f'<main><header>Beads Demo</header><section>{capture}{cue}</section></main>')

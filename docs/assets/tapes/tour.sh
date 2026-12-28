@@ -46,21 +46,26 @@ beat() {
 
 tap() {
 	# Find the target in the actual rendered cells instead of hard-coding a row and column.
-	position=$(run capture -b "$block" --trim | python3 -c '
+	click=$(run capture -b "$block" --trim | python3 -c '
 import sys, unicodedata as u
+def cells(value):
+    return sum(0 if u.combining(c) else 2 if u.east_asian_width(c) in ("W", "F") else 1 for c in value)
 label = sys.argv[1]
 for y, line in enumerate(sys.stdin):
     x = line.find(label)
     if x >= 0:
-        col = sum(0 if u.combining(c) else 2 if u.east_asian_width(c) in ("W", "F") else 1 for c in line[:x])
-        print(f"{col},{y}")
+        divider = line.find("│")
+        # Point at the row from the frame margin or the pane divider, not from on top of the text.
+        gutter = cells(line[:divider]) if 0 <= divider < x else -1
+        print(f"{cells(line[:x])},{y},{gutter}")
         break
 else:
     sys.exit(f"tour: missing click target: {label}")
 ' "$1")
+	position=${click%,*}
 	run api call block.event "{\"block_id\":\"$block\",\"event\":{\"type\":\"mouse\",\"payload\":{\"action\":\"press\",\"button\":\"left\",\"mods\":\"\",\"x\":${position%,*},\"y\":${position#*,}}}}" >/dev/null
 	sleep "$pause"
-	beat 0.22 "$position"
+	beat 0.22 "${click##*,},${position#*,}"
 }
 
 word() {
