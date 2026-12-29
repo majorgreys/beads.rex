@@ -412,11 +412,15 @@ what changed.
 
 beads.rex draws on these public projects:
 
-- [things.rex](https://github.com/nikbrunner/things.rex) by nikbrunner (MIT): the one-line install and the setup
-  prompt for coding agents follow its README.
+- [things.rex](https://github.com/nikbrunner/things.rex) by nikbrunner (MIT), which showed how a Rex block in Lua
+  is made while its API had no documentation: the one-line install and the setup prompt for coding agents follow its
+  README, and the size of a pane's frame, the guard against held keys and part of the setup tests come from it.
 - [Amber](https://github.com/rawnly/amber) by rawnly and [clutch.rex](https://github.com/kevinswiber/clutch.rex) by
   kevinswiber (both Apache-2.0), the plugin managers it installs with. Amber's guide to writing plugins says how Rex
-  finds the module of a block plugin.
+  finds the module of a block plugin, and beads.rex puts its folder on the module path as clutch.rex does.
+- [OSC 523](https://github.com/kungfusheep/OSC-523) by kungfusheep, the proposal for how a program could ask for the
+  on-screen keyboard. [The phone's keyboard](#the-phones-keyboard) stands in for it until Rex has something like it.
+- [stet](https://github.com/majorgreys/stet), where hiding and showing the phone's keyboard was first worked out.
 - [beads](https://github.com/gastownhall/beads), whose `bd` it runs, and [Rex](https://www.superlogical.com/rex),
   the terminal it runs in.
 
