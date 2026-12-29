@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/majorgreys/beads.rex/compare/v0.1.4...v0.1.5) (2026-12-29)
+
+
+### Documentation
+
+* thank things.rex in full, and OSC 523 and stet ([d0a2286](https://github.com/majorgreys/beads.rex/commit/d0a2286c4e2b2eb0a441ff23edcc35f7f27214f8))
+* thank things.rex in full, and OSC 523 and stet ([6ec1465](https://github.com/majorgreys/beads.rex/commit/6ec1465979de3cc7553e7717adc26b5a33f97190))
+
 ## [0.1.4](https://github.com/majorgreys/beads.rex/compare/v0.1.3...v0.1.4) (2026-12-28)
 
 
