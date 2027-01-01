@@ -2,3 +2,4 @@
 .superpowers/
 build/
 __pycache__/
+.claude/worktrees/
